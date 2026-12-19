@@ -11,10 +11,11 @@
       .meta { color: #4B5262; font-size: 14px; margin-bottom: 24px; }
       .card { background: #fff; border: 1px solid #DFDBD2; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
       label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
-      input, textarea { width: 100%; box-sizing: border-box; border: 1px solid #C9C3B6; border-radius: 8px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+      input, textarea { width: 100%; box-sizing: border-box; border: 1px solid #78716c; border-radius: 8px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+      input:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
       button { background: #1D4ED8; color: #fff; border: none; border-radius: 8px; padding: 10px 16px; font-size: 14px; font-weight: 500; cursor: pointer; }
       .row { display: flex; gap: 10px; align-items: center; }
-      .status { font-size: 13px; color: #15803D; margin-top: 8px; }
+      .status { font-size: 13px; color: #166534; margin-top: 8px; }
       pre { background: #F4F1EA; border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 12px; }
       a { color: #1D4ED8; }
     </style>
@@ -36,7 +37,7 @@
         <label for="prompt">Ask ergonomics_specialist</label>
         <textarea id="prompt" rows="2" placeholder="Compute a high-contrast palette for an elevated strain band." data-agent-check="input"></textarea>
         <button id="send-btn" type="button" data-agent-check="send">Send</button>
-        <div class="ns-action-status status" id="status">Ready · Deterministic fallback active without key</div>
+        <div class="ns-action-status status" id="status" role="status" aria-live="polite">Ready · Deterministic fallback active without key</div>
         <pre id="output" aria-live="polite">No run yet.</pre>
       </div>
     </main>

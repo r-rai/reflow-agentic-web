@@ -38,8 +38,21 @@ import {
   detectPresetFromKey,
   runAgentTurn,
 } from "@lib/runtime/agent-loop";
+import ConsentDialog, { type PendingConsent } from "./components/ConsentDialog";
+import SplitCurtainSlider from "./components/SplitCurtainSlider";
 
 const seed = seedRaw as SeedDataset;
+
+const SLIDER_NAV_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+]);
 
 const ERGONOMICS_ORIGIN =
   (import.meta.env.VITE_ERGONOMICS_ORIGIN as string | undefined) ||
@@ -49,13 +62,6 @@ const LEXICON_ORIGIN =
   "https://reflow-lexicon-d6r.pages.dev";
 const ALLOWED_PEERS = [ERGONOMICS_ORIGIN, LEXICON_ORIGIN];
 const KEY_STORAGE = "reflow_byok_profile_v1";
-
-interface PendingConsent {
-  title: string;
-  origin: string;
-  detail: string;
-  resolve: (decision: ConsentDecision) => void;
-}
 
 export default function App() {
   const [documents, setDocuments] = useState<ReflowDocument[]>(seed.documents);
@@ -183,6 +189,34 @@ export default function App() {
     [revisions]
   );
 
+  const commitDialRevision = useCallback(
+    (nextDial: number) => {
+      const currentRevision = revisions[currentStep];
+      if (currentRevision && currentRevision.dialValue === nextDial) {
+        return;
+      }
+      const nextPheno = projectComfortDial(galleryState, nextDial / 100);
+      pushRevision(
+        "comfort_dial",
+        `Dial set to ${nextDial}%`,
+        nextPheno,
+        clauseSplitEnabled,
+        glossesVisible,
+        nextDial,
+        manualMinTarget
+      );
+    },
+    [
+      clauseSplitEnabled,
+      currentStep,
+      galleryState,
+      glossesVisible,
+      manualMinTarget,
+      pushRevision,
+      revisions,
+    ]
+  );
+
   // Synchronize whitelisted CSS custom properties
   useEffect(() => {
     const root = document.documentElement;
@@ -242,10 +276,13 @@ export default function App() {
 
   // Cross-origin peer connection + consent modal
   const [pendingConsent, setPendingConsent] = useState<PendingConsent | null>(null);
+  const consentTriggerRef = useRef<HTMLElement | null>(null);
   const [peerResults, setPeerResults] = useState<PeerLoadResult[]>([]);
   const [lastExportBrief, setLastExportBrief] = useState<string | null>(null);
 
   const requestConsent = useCallback((title: string, origin: string, detail: string) => {
+    consentTriggerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return new Promise<ConsentDecision>((resolve) => {
       setPendingConsent({
         title,
@@ -258,16 +295,6 @@ export default function App() {
       });
     });
   }, []);
-
-  // Esc key closes consent card cleanly with fail-closed "decline" (#284)
-  useEffect(() => {
-    if (!pendingConsent) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") pendingConsent.resolve("decline");
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [pendingConsent]);
 
   const connectPeers = async () => {
     const anon = sanitizeKinematicsForPeer(slyData);
@@ -649,7 +676,7 @@ export default function App() {
                 setFocusedParaIdx(0);
                 setTamperCheck(null);
               }}
-              className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-sm text-[#181a1f] focus:border-[#1d4ed8] focus:outline-none"
+              className="rounded-lg border border-[var(--rf-control-border)] bg-white px-3 py-2 text-sm text-[#181a1f] focus:border-[#1d4ed8]"
             >
               {documents.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -660,26 +687,32 @@ export default function App() {
             <button
               type="button"
               onClick={fetchLiveFedReg}
-              className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-sm font-medium text-[#181a1f] transition hover:border-[#1d4ed8] hover:text-[#1d4ed8]"
+              className="rounded-lg border border-[var(--rf-control-border)] bg-white px-3 py-2 text-sm font-medium text-[#181a1f] transition hover:border-[#1d4ed8] hover:text-[#1d4ed8]"
             >
               Refresh source
             </button>
             <span
               className={`rounded-full border px-2.5 py-1 text-xs font-medium rf-tabular ${
                 sourceStatus === "Live"
-                  ? "border-[#15803d]/30 bg-[#15803d]/10 text-[#15803d]"
-                  : "border-[#b45309]/30 bg-[#b45309]/10 text-[#b45309]"
+                  ? "border-[#166534]/35 bg-[#166534]/10 text-[var(--rf-ok-ink)]"
+                  : "border-[#92400e]/35 bg-[#92400e]/10 text-[var(--rf-warn-ink)]"
               }`}
             >
               {sourceStatus}
             </span>
           </div>
         </div>
-        {loadingLine && (
-          <div className="border-t border-[#e8e3d9] bg-white px-4 py-1.5 text-center text-xs text-[#4b5262] sm:px-6">
-            {loadingLine}
-          </div>
-        )}
+        <div
+          role="status"
+          aria-live="polite"
+          className={
+            loadingLine
+              ? "border-t border-[#e8e3d9] bg-white px-4 py-1.5 text-center text-xs text-[#4b5262] sm:px-6"
+              : "sr-only"
+          }
+        >
+          {loadingLine ?? ""}
+        </div>
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
@@ -702,7 +735,7 @@ export default function App() {
               </a>
             </p>
           </div>
-          <div className="text-xs font-medium text-[#15803d] rf-tabular">
+          <div className="text-xs font-medium text-[var(--rf-ok-ink)] rf-tabular">
             {allClausesValid ? "Verbatim text verified" : "Mismatch blocked"} · Private on device (0 bytes sent)
           </div>
         </section>
@@ -724,7 +757,7 @@ export default function App() {
                       className={`rounded-md border px-2 py-0.5 text-[11px] font-medium transition ${
                         focusedParaIdx === idx
                           ? "border-[#1d4ed8] bg-[#1d4ed8] text-white"
-                          : "border-[#cfc9bc] bg-white text-[#4b5262] hover:border-[#1d4ed8]"
+                          : "border-[var(--rf-control-border)] bg-white text-[#4b5262] hover:border-[#1d4ed8]"
                       }`}
                     >
                       P{idx + 1}
@@ -840,29 +873,14 @@ export default function App() {
                           </div>
 
                           {/* Interactive split handle — centered cleanly inside focused paragraph */}
-                          <button
-                            type="button"
-                            aria-label="Drag to compare original and adapted text"
-                            aria-valuemin={8}
-                            aria-valuemax={92}
-                            aria-valuenow={curtainPct}
-                            role="slider"
-                            onPointerDown={(e) => {
+                          <SplitCurtainSlider
+                            value={curtainPct}
+                            onChange={setCurtainPct}
+                            onPointerStart={(e) => {
                               draggingRef.current = true;
                               (e.target as HTMLElement).setPointerCapture(e.pointerId);
                             }}
-                            onKeyDown={(e) => {
-                              if (e.key === "ArrowLeft") setCurtainPct((v) => Math.max(8, v - 4));
-                              if (e.key === "ArrowRight") setCurtainPct((v) => Math.min(92, v + 4));
-                            }}
-                            className="absolute bottom-0 top-0 z-10 w-6 -translate-x-1/2 cursor-ew-resize focus:outline-none"
-                            style={{ left: `${curtainPct}%` }}
-                          >
-                            <span className="absolute bottom-0 left-1/2 top-0 w-0.5 -translate-x-1/2 bg-[#1d4ed8]" />
-                            <span className="absolute left-1/2 top-1/2 flex h-9 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md border border-[#1d4ed8] bg-white text-xs font-semibold text-[#1d4ed8] shadow-sm">
-                              ⋮
-                            </span>
-                          </button>
+                          />
                         </div>
                       )}
 
@@ -1044,12 +1062,13 @@ export default function App() {
               value={dialValue}
               aria-label="Comfort dial"
               onChange={(e) => setDialValue(Number(e.target.value))}
-              onPointerUp={() =>
-                pushRevision("comfort_dial", `Dial set to ${dialValue}%`, phenotype, clauseSplitEnabled, glossesVisible, dialValue, manualMinTarget)
-              }
-              onKeyUp={() =>
-                pushRevision("comfort_dial", `Dial set to ${dialValue}%`, phenotype, clauseSplitEnabled, glossesVisible, dialValue, manualMinTarget)
-              }
+              onPointerUp={(e) => commitDialRevision(Number(e.currentTarget.value))}
+              onKeyUp={(e) => {
+                if (SLIDER_NAV_KEYS.has(e.key)) {
+                  commitDialRevision(Number(e.currentTarget.value));
+                }
+              }}
+              onBlur={(e) => commitDialRevision(Number(e.currentTarget.value))}
               className="rf-slider w-full"
             />
 
@@ -1084,7 +1103,7 @@ export default function App() {
                         Aa
                       </span>
                       {tile.isTopPick && (
-                        <span className="text-[10px] font-semibold text-[#15803d]">Top pick</span>
+                        <span className="text-[10px] font-semibold text-[var(--rf-ok-ink)]">Top pick</span>
                       )}
                     </div>
                     <div className="mt-1 text-xs font-medium text-[#181a1f]">{tile.label}</div>
@@ -1110,11 +1129,12 @@ export default function App() {
                 <button
                   key={preset.id}
                   type="button"
+                  aria-pressed={activePresetId === preset.id}
                   onClick={() => applyPreset(preset.id)}
                   className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
                     activePresetId === preset.id
                       ? "border-[#1d4ed8] bg-[#1d4ed8] text-white"
-                      : "border-[#cfc9bc] bg-[#f9f7f2] text-[#181a1f] hover:border-[#1d4ed8]"
+                      : "border-[var(--rf-control-border)] bg-[#f9f7f2] text-[#181a1f] hover:border-[#1d4ed8]"
                   }`}
                 >
                   {preset.label}
@@ -1133,14 +1153,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={runTamperCheck}
-                className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-xs font-medium text-[#181a1f] hover:border-[#b91c1c] hover:text-[#b91c1c]"
+                className="rounded-lg border border-[var(--rf-control-border)] bg-white px-3 py-2 text-xs font-medium text-[#181a1f] hover:border-[#b91c1c] hover:text-[#b91c1c]"
               >
                 Verify text lock
               </button>
               <button
                 type="button"
                 onClick={() => setClauseSplitEnabled((v) => !v)}
-                className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-xs font-medium text-[#181a1f]"
+                className="rounded-lg border border-[var(--rf-control-border)] bg-white px-3 py-2 text-xs font-medium text-[#181a1f]"
               >
                 {clauseSplitEnabled ? "Collapse clauses" : "Split clauses"}
               </button>
@@ -1148,56 +1168,66 @@ export default function App() {
                 type="button"
                 onClick={() => rollbackToStep(Math.max(0, currentStep - 1))}
                 disabled={currentStep === 0}
-                className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-xs font-medium text-[#181a1f] disabled:opacity-40"
+                className="rounded-lg border border-[var(--rf-control-border)] bg-white px-3 py-2 text-xs font-medium text-[#181a1f] disabled:opacity-40"
               >
                 Undo step ({currentStep}/{revisions.length - 1})
               </button>
             </div>
 
             {/* Quiet inline verification outcomes */}
-            {tamperCheck && (
-              <div
-                className={`rounded-lg border p-3 text-xs ${
-                  tamperCheck.valid
-                    ? "border-[#15803d]/30 bg-[#15803d]/10 text-[#15803d]"
-                    : "border-[#b91c1c]/30 bg-[#b91c1c]/10 text-[#b91c1c]"
-                }`}
-              >
-                <div className="font-semibold">
-                  {tamperCheck.valid ? "Text verified unchanged" : "Tampered edit rejected"}
-                </div>
-                <div className="mt-1 text-[#181a1f]">
-                  {seed.tamperTestCase.description}
-                  {tamperCheck.firstMismatch && (
-                    <span className="ml-1 font-medium">
-                      Expected “{tamperCheck.firstMismatch.expected}”, got “{tamperCheck.firstMismatch.actual}”.
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {peerResults.length > 0 && (
-              <div className="space-y-1.5 text-xs">
-                {peerResults.map((pr) => (
-                  <div
-                    key={pr.origin}
-                    className="flex items-center justify-between rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] px-3 py-2"
-                  >
-                    <span className="truncate font-medium text-[#181a1f]">
-                      {pr.origin.replace("https://", "")}
-                    </span>
-                    <span
-                      className={`ml-2 font-medium rf-tabular ${
-                        pr.status === "loaded" ? "text-[#15803d]" : "text-[#b45309]"
-                      }`}
-                    >
-                      {pr.status} · {pr.biometricBytesLeaked}B leaked
-                    </span>
+            <div
+              role={tamperCheck?.valid === false ? "alert" : "status"}
+              aria-live={tamperCheck?.valid === false ? "assertive" : "polite"}
+              className={
+                tamperCheck
+                  ? `rounded-lg border p-3 text-xs ${
+                      tamperCheck.valid
+                        ? "border-[#166534]/35 bg-[#166534]/10 text-[var(--rf-ok-ink)]"
+                        : "border-[#b91c1c]/30 bg-[#b91c1c]/10 text-[#b91c1c]"
+                    }`
+                  : "sr-only"
+              }
+            >
+              {tamperCheck && (
+                <>
+                  <div className="font-semibold">
+                    {tamperCheck.valid ? "Text verified unchanged" : "Tampered edit rejected"}
                   </div>
-                ))}
-              </div>
-            )}
+                  <div className="mt-1 text-[#181a1f]">
+                    {seed.tamperTestCase.description}
+                    {tamperCheck.firstMismatch && (
+                      <span className="ml-1 font-medium">
+                        Expected “{tamperCheck.firstMismatch.expected}”, got “{tamperCheck.firstMismatch.actual}”.
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div
+              role="status"
+              aria-live="polite"
+              className={peerResults.length > 0 ? "space-y-1.5 text-xs" : "sr-only"}
+            >
+              {peerResults.map((pr) => (
+                <div
+                  key={pr.origin}
+                  className="flex items-center justify-between rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] px-3 py-2"
+                >
+                  <span className="truncate font-medium text-[#181a1f]">
+                    {pr.origin.replace("https://", "")}
+                  </span>
+                  <span
+                    className={`ml-2 font-medium rf-tabular ${
+                      pr.status === "loaded" ? "text-[var(--rf-ok-ink)]" : "text-[var(--rf-warn-ink)]"
+                    }`}
+                  >
+                    {pr.status} · {pr.biometricBytesLeaked}B leaked
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -1223,7 +1253,7 @@ export default function App() {
           </div>
           <div className="rounded-xl border border-[#dfdbd2] bg-white p-4">
             <div className="text-xs text-[#4b5262]">Sent to peers</div>
-            <div className="mt-1 text-lg font-semibold text-[#15803d] rf-tabular">
+            <div className="mt-1 text-lg font-semibold text-[var(--rf-ok-ink)] rf-tabular">
               {boundaryAudit.biometricBytesLeaked} bytes
             </div>
           </div>
@@ -1269,11 +1299,17 @@ export default function App() {
                 <button
                   type="button"
                   onClick={runConsentSelfTest}
-                  className="rounded border border-[#cfc9bc] bg-white px-2.5 py-1 text-xs font-medium text-[#181a1f]"
+                  className="rounded border border-[var(--rf-control-border)] bg-white px-2.5 py-1 text-xs font-medium text-[#181a1f]"
                 >
                   Run fail-closed #284 consent check
                 </button>
-                {consentSelfTest && <span className="text-[#15803d]">{consentSelfTest}</span>}
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className={consentSelfTest ? "text-[var(--rf-ok-ink)]" : "sr-only"}
+                >
+                  {consentSelfTest ?? ""}
+                </span>
               </div>
             </div>
 
@@ -1304,7 +1340,7 @@ export default function App() {
                 <select
                   value={selectedPresetId}
                   onChange={(e) => setSelectedPresetId(e.target.value as ProviderPreset["id"])}
-                  className="mt-1 w-full rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-[var(--rf-control-border)] bg-white px-3 py-2 text-sm"
                 >
                   {PROVIDER_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -1320,7 +1356,7 @@ export default function App() {
                   value={modelOverride}
                   onChange={(e) => setModelOverride(e.target.value)}
                   placeholder={activePreset.defaultModel}
-                  className="mt-1 w-full rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-[var(--rf-control-border)] bg-white px-3 py-2 text-sm"
                 />
               </label>
             </div>
@@ -1334,7 +1370,7 @@ export default function App() {
                   onChange={(e) => setApiKey(e.target.value)}
                   placeholder={`Paste key (${activePreset.keyPrefixHint}...)`}
                   data-agent-check="key"
-                  className="mt-1 w-full rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-[var(--rf-control-border)] bg-white px-3 py-2 text-sm"
                 />
               </label>
               <button
@@ -1348,13 +1384,17 @@ export default function App() {
               <button
                 type="button"
                 onClick={clearByokKey}
-                className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-sm text-[#4b5262]"
+                className="rounded-lg border border-[var(--rf-control-border)] bg-white px-3 py-2 text-sm text-[#4b5262]"
               >
                 Clear
               </button>
             </div>
 
-            <div className="ns-action-status rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] px-3 py-2 text-xs text-[#4b5262]">
+            <div
+              role="status"
+              aria-live="polite"
+              className="ns-action-status rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] px-3 py-2 text-xs text-[#4b5262]"
+            >
               {agentStatus}
             </div>
 
@@ -1368,7 +1408,11 @@ export default function App() {
             </div>
 
             <div className="flex flex-wrap gap-2">
+              <label htmlFor="agent-prompt-input" className="sr-only">
+                Ask surface_director
+              </label>
               <input
+                id="agent-prompt-input"
                 type="text"
                 value={agentInput}
                 onChange={(e) => setAgentInput(e.target.value)}
@@ -1380,7 +1424,7 @@ export default function App() {
                 }}
                 placeholder="Ask surface_director to inspect metrics or adapt reading layout..."
                 data-agent-check="input"
-                className="min-w-[220px] flex-1 rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-sm"
+                className="min-w-[220px] flex-1 rounded-lg border border-[var(--rf-control-border)] bg-white px-3 py-2 text-sm"
               />
               <button
                 type="button"
@@ -1393,34 +1437,37 @@ export default function App() {
               </button>
             </div>
 
-            {agentMessages.length > 0 && (
-              <div className="space-y-2 border-t border-[#eee9df] pt-3">
-                {agentMessages.map((m) => (
-                  <div
-                    key={m.id}
-                    className={`rounded-lg border p-3 text-xs ${
-                      m.role === "user"
-                        ? "border-[#dfdbd2] bg-[#f9f7f2] text-[#181a1f]"
-                        : "border-[#1d4ed8]/20 bg-white text-[#181a1f]"
-                    }`}
-                  >
-                    <div className="font-semibold text-[#4b5262]">
-                      {m.role === "user" ? "You" : "surface_director"} · {m.timestamp}
-                    </div>
-                    <p className="mt-1 whitespace-pre-wrap">{m.content}</p>
-                    {m.toolTrace && m.toolTrace.length > 0 && (
-                      <div className="mt-1.5 text-[11px] text-[#4b5262]">
-                        Tools: {m.toolTrace.join(" · ")}
-                      </div>
-                    )}
+            <div
+              role="log"
+              aria-live="polite"
+              aria-label="Agent conversation log"
+              className={agentMessages.length > 0 ? "space-y-2 border-t border-[#eee9df] pt-3" : "sr-only"}
+            >
+              {agentMessages.map((m) => (
+                <div
+                  key={m.id}
+                  className={`rounded-lg border p-3 text-xs ${
+                    m.role === "user"
+                      ? "border-[#dfdbd2] bg-[#f9f7f2] text-[#181a1f]"
+                      : "border-[#1d4ed8]/20 bg-white text-[#181a1f]"
+                  }`}
+                >
+                  <div className="font-semibold text-[#4b5262]">
+                    {m.role === "user" ? "You" : "surface_director"} · {m.timestamp}
                   </div>
-                ))}
-              </div>
-            )}
+                  <p className="mt-1 whitespace-pre-wrap">{m.content}</p>
+                  {m.toolTrace && m.toolTrace.length > 0 && (
+                    <div className="mt-1.5 text-[11px] text-[#4b5262]">
+                      Tools: {m.toolTrace.join(" · ")}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
 
             {lastExportBrief && (
-              <div className="rounded-lg border border-[#15803d]/30 bg-[#15803d]/5 p-3 text-xs">
-                <div className="font-semibold text-[#15803d]">Verified brief exported</div>
+              <div className="rounded-lg border border-[#166534]/35 bg-[#166534]/5 p-3 text-xs">
+                <div className="font-semibold text-[var(--rf-ok-ink)]">Verified brief exported</div>
                 <pre className="mt-1 overflow-x-auto text-[11px] text-[#181a1f]">{lastExportBrief}</pre>
               </div>
             )}
@@ -1429,48 +1476,7 @@ export default function App() {
       </main>
 
       {/* Fail-Closed Consent Card Modal (#284 fixed; data-d="decline" preserved) */}
-      {pendingConsent && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => pendingConsent.resolve("decline")}
-        >
-          <div
-            className="w-full max-w-md rounded-xl border border-[#dfdbd2] bg-white p-6 shadow-lg"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-base font-semibold text-[#181a1f]">{pendingConsent.title}</h3>
-            <p className="mt-2 text-xs text-[#4b5262]">
-              Destination:{" "}
-              <code className="break-all text-[#181a1f]" style={{ overflowWrap: "anywhere" }}>
-                {pendingConsent.origin}
-              </code>
-            </p>
-            <p className="mt-2 rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] p-3 text-xs text-[#181a1f]">
-              {pendingConsent.detail}
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                data-d="decline"
-                onClick={() => pendingConsent.resolve("decline")}
-                className="rounded-lg border border-[#cfc9bc] bg-white px-4 py-2 text-sm font-medium text-[#181a1f] hover:border-[#b91c1c]"
-              >
-                Decline
-              </button>
-              <button
-                type="button"
-                data-d="allow"
-                onClick={() => pendingConsent.resolve("allow")}
-                className="rounded-lg bg-[#1d4ed8] px-4 py-2 text-sm font-medium text-white hover:bg-[#1e40af]"
-              >
-                Allow
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConsentDialog pendingConsent={pendingConsent} triggerRef={consentTriggerRef} />
     </div>
   );
 }
