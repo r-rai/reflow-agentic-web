@@ -129,11 +129,37 @@ function devApiProxy(): Plugin {
         }
 
         if (parsedUrl.pathname.startsWith("/api/byok/")) {
+          const devOrigin = req.headers.host ? `http://${req.headers.host}` : "http://127.0.0.1:5173";
+          const allowedDevOrigins = new Set<string>([
+            devOrigin,
+            "http://127.0.0.1:5173",
+            "http://localhost:5173",
+            "https://reflow-host-a25.pages.dev",
+          ]);
+          const rawOrigin = req.headers["origin"];
+          const originHeader = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
+          res.setHeader("Vary", "Origin");
+          if (originHeader !== undefined) {
+            const origin = originHeader.trim();
+            if (!origin || origin === "null" || !allowedDevOrigins.has(origin)) {
+              res.statusCode = 403;
+              res.setHeader("Content-Type", "application/json");
+              res.end(JSON.stringify({ error: "Forbidden origin for BYOK proxy." }));
+              return;
+            }
+            res.setHeader("Access-Control-Allow-Origin", origin);
+            res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+            res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+          }
+          if (req.method === "OPTIONS") {
+            res.statusCode = 204;
+            res.end();
+            return;
+          }
           const auth = req.headers["authorization"];
           if (!auth || !String(auth).trim()) {
             res.statusCode = 401;
             res.setHeader("Content-Type", "application/json");
-            res.setHeader("Access-Control-Allow-Origin", "*");
             res.end(JSON.stringify({ error: "Missing visitor API key" }));
             return;
           }
@@ -172,7 +198,6 @@ function devApiProxy(): Plugin {
             });
             res.statusCode = upstream.status;
             res.setHeader("Content-Type", upstream.headers.get("content-type") ?? "application/json");
-            res.setHeader("Access-Control-Allow-Origin", "*");
             res.end(await upstream.text());
           } catch (err) {
             res.statusCode = 504;
