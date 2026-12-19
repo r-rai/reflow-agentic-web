@@ -1,8 +1,8 @@
 // Lightweight HTTP/CORS/Spec conformance verifier for the 3 live Reflow origins.
 // Usage: node scripts/app/verify-conformance.mjs [hostUrl] [ergonomicsUrl] [lexiconUrl]
-const hostUrl = (process.argv[2] || "https://reflow-host.pages.dev").replace(/\/+$/, "");
-const ergUrl = (process.argv[3] || "https://reflow-ergonomics.pages.dev").replace(/\/+$/, "");
-const lexUrl = (process.argv[4] || "https://reflow-lexicon.pages.dev").replace(/\/+$/, "");
+const hostUrl = (process.argv[2] || "https://reflow-host-a25.pages.dev").replace(/\/+$/, "");
+const ergUrl = (process.argv[3] || "https://reflow-ergonomics-9gm.pages.dev").replace(/\/+$/, "");
+const lexUrl = (process.argv[4] || "https://reflow-lexicon-d6r.pages.dev").replace(/\/+$/, "");
 
 async function checkFile(url, expectJson = true) {
   const res = await fetch(url, {

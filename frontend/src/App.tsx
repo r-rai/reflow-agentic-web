@@ -43,10 +43,10 @@ const seed = seedRaw as SeedDataset;
 
 const ERGONOMICS_ORIGIN =
   (import.meta.env.VITE_ERGONOMICS_ORIGIN as string | undefined) ||
-  "https://reflow-ergonomics.pages.dev";
+  "https://reflow-ergonomics-9gm.pages.dev";
 const LEXICON_ORIGIN =
   (import.meta.env.VITE_LEXICON_ORIGIN as string | undefined) ||
-  "https://reflow-lexicon.pages.dev";
+  "https://reflow-lexicon-d6r.pages.dev";
 const ALLOWED_PEERS = [ERGONOMICS_ORIGIN, LEXICON_ORIGIN];
 const KEY_STORAGE = "reflow_byok_profile_v1";
 

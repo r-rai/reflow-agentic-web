@@ -7,7 +7,7 @@
   </head>
   <body>
     <script>
-      const ALLOWED = new Set(["https://reflow-host.pages.dev"]);
+      const ALLOWED = new Set(["https://reflow-host-a25.pages.dev"]);
       window.addEventListener("message", async (event) => {
         if (!ALLOWED.has(event.origin)) return;
         const msg = event.data || {};

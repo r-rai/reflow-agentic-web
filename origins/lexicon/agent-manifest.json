@@ -19,7 +19,7 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "https://reflow-host.pages.dev"
+    "https://reflow-host-a25.pages.dev"
   ],
   "peer_policy": {
     "mode": "closed",

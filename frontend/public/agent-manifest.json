@@ -20,8 +20,8 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "https://reflow-ergonomics.pages.dev",
-    "https://reflow-lexicon.pages.dev"
+    "https://reflow-ergonomics-9gm.pages.dev",
+    "https://reflow-lexicon-d6r.pages.dev"
   ],
   "peer_policy": {
     "mode": "closed",

@@ -12,8 +12,8 @@
     }
   },
   "link_labels": {
-    "https://reflow-ergonomics.pages.dev/ergonomics_peer": "Reflow Ergonomics Peer",
-    "https://reflow-lexicon.pages.dev/lexicon_peer": "Reflow Lexicon Peer"
+    "https://reflow-ergonomics-9gm.pages.dev/ergonomics_peer": "Reflow Ergonomics Peer",
+    "https://reflow-lexicon-d6r.pages.dev/lexicon_peer": "Reflow Lexicon Peer"
   },
   "tools": [
     {
@@ -38,8 +38,8 @@
         "website_mount_margin_gloss",
         "website_rollback_revision",
         "website_export_verified_brief",
-        "https://reflow-ergonomics.pages.dev/ergonomics_peer",
-        "https://reflow-lexicon.pages.dev/lexicon_peer"
+        "https://reflow-ergonomics-9gm.pages.dev/ergonomics_peer",
+        "https://reflow-lexicon-d6r.pages.dev/lexicon_peer"
       ]
     },
     {
