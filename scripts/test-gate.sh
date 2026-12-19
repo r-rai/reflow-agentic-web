@@ -397,6 +397,7 @@ echo "MY_APP_SECRET_KEY=" >> .env.example
 VERIFY_SUBMIT=1 VERIFY_ENV_STRICT=1 bash scripts/verify.sh >/dev/null 2>&1
 check "VERIFY_ENV_STRICT=1 passes once .env.example & .verify-env-allowlist cover vars" "$?" 0
 printf '<script>const u = import.meta.env.VITE_API_BASE; const d = import.meta.env.DEV;</script>\n' > src/App.svelte
+rm -f scripts/quickstart.sh
 VERIFY_SUBMIT=1 bash scripts/verify.sh 2>"$W/ewarn2" >/dev/null
 grep -q "VITE_API_BASE" "$W/ewarn2" && ! grep -q "\bDEV\b" "$W/ewarn2"
 check "parity scan catches import.meta.env.VITE_* in .svelte and allowlists DEV" "$?" 0
