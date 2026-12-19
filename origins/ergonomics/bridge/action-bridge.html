@@ -9,9 +9,9 @@
     <script>
       const ALLOWED = new Set(["https://reflow-host-a25.pages.dev"]);
       const PALETTES = {
-        light: { bgHex: "#F9F7F2", textHex: "#181A1F", mutedHex: "#4B5262", bodyLc: 99.2, mutedLc: 79.4 },
-        sepia: { bgHex: "#F4ECD8", textHex: "#231B12", mutedHex: "#574938", bodyLc: 95.8, mutedLc: 76.1 },
-        "high-contrast": { bgHex: "#101216", textHex: "#F8F7F2", mutedHex: "#C8CDD6", bodyLc: 101.4, mutedLc: 74.6 },
+        light: { bgHex: "#F9F7F2", textHex: "#181A1F", mutedHex: "#4B5262", bodyLc: 97.1, mutedLc: 79.4 },
+        sepia: { bgHex: "#F4ECD8", textHex: "#231B12", mutedHex: "#574938", bodyLc: 91.0, mutedLc: 76.1 },
+        "high-contrast": { bgHex: "#101216", textHex: "#F8F7F2", mutedHex: "#C8CDD6", bodyLc: 104.7, mutedLc: 74.6 },
       };
       window.addEventListener("message", (event) => {
         if (!ALLOWED.has(event.origin)) return;

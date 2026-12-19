@@ -92,12 +92,22 @@ function lightenUntilLc(textHex: string, bgHex: string, minLc: number): string {
 
 const BASE_PALETTES: Record<
   PolarityMode,
-  { bg: string; surface: string; text: string; muted: string; accent: string; border: string; dark: boolean }
+  {
+    bg: string;
+    surface: string;
+    textLow: string;
+    textHigh: string;
+    muted: string;
+    accent: string;
+    border: string;
+    dark: boolean;
+  }
 > = {
   light: {
     bg: "#F9F7F2",
     surface: "#FFFFFF",
-    text: "#181A1F",
+    textLow: "#3E434F",
+    textHigh: "#0B0D11",
     muted: "#4B5262",
     accent: "#1D4ED8",
     border: "#DFDBD2",
@@ -106,7 +116,8 @@ const BASE_PALETTES: Record<
   sepia: {
     bg: "#F4ECD8",
     surface: "#FAF5E8",
-    text: "#231B12",
+    textLow: "#4A3C2C",
+    textHigh: "#140E08",
     muted: "#574938",
     accent: "#1D4ED8",
     border: "#D8CCB0",
@@ -115,7 +126,8 @@ const BASE_PALETTES: Record<
   "high-contrast": {
     bg: "#101216",
     surface: "#171B22",
-    text: "#F8F7F2",
+    textLow: "#D4D9E2",
+    textHigh: "#FFFFFF",
     muted: "#C8CDD6",
     accent: "#7AA2F7",
     border: "#343B48",
@@ -123,21 +135,34 @@ const BASE_PALETTES: Record<
   },
 };
 
+function lerpHex(hexA: string, hexB: string, t: number): string {
+  const c = Math.max(0, Math.min(1, t));
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  return rgbToHex(
+    a[0] + (b[0] - a[0]) * c,
+    a[1] + (b[1] - a[1]) * c,
+    a[2] + (b[2] - a[2]) * c
+  );
+}
+
 /**
  * Resolves a polarity palette clamped deterministically so body text |Lc| >= 75
- * and secondary label text |Lc| >= 60.
+ * and secondary label text |Lc| >= 60, while interpolating smoothly across contrastBoost.
  */
 export function resolveClampedPalette(
   polarity: PolarityMode,
   contrastBoost = 0
 ): PaletteTokens {
   const base = BASE_PALETTES[polarity];
-  const targetBody = Math.min(104, 78 + Math.round(Math.max(0, Math.min(1, contrastBoost)) * 22));
+  const boost = Math.max(0, Math.min(1, contrastBoost));
+  const targetBody = 75;
   const targetMuted = 62;
+  const interpolated = lerpHex(base.textLow, base.textHigh, boost);
 
   const textHex = base.dark
-    ? lightenUntilLc(base.text, base.bg, targetBody)
-    : darkenUntilLc(base.text, base.bg, targetBody);
+    ? lightenUntilLc(interpolated, base.bg, targetBody)
+    : darkenUntilLc(interpolated, base.bg, targetBody);
   const mutedHex = base.dark
     ? lightenUntilLc(base.muted, base.bg, targetMuted)
     : darkenUntilLc(base.muted, base.bg, targetMuted);

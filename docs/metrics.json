@@ -8,8 +8,8 @@
   "biometricBytesLeaked": 0,
   "contrastApcaLc": {
     "rawOriginal": 85.8,
-    "adaptedLight": 99.5,
-    "adaptedHighContrast": 101.9
+    "adaptedLight": 97.1,
+    "adaptedHighContrast": 104.7
   },
   "fittsTarget": {
     "rawMinHeightPx": 18,

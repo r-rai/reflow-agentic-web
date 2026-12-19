@@ -19,6 +19,7 @@ import { splitIntoClauses } from "../lib/engines/clause-parser";
 import { sha256Hex, verifyClausePreservation } from "../lib/engines/verbatim-guard";
 import { resolveConsentDecision } from "../lib/runtime/consent";
 import { loadPeerNetwork } from "../lib/runtime/peer-loader";
+import { PROVIDER_PRESETS, stripReasoningTags } from "../lib/runtime/agent-loop";
 
 const seed = seedRaw as SeedDataset;
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -72,6 +73,14 @@ describe("Reflow offline smoke suite", () => {
     const updated = recordPreference(initial, chosen.normalizedVector, losers);
     const grid2 = generateGalleryGrid(updated);
     expect(grid2[7].predictedPreference).toBeGreaterThan(grid2[0].predictedPreference);
+    const topPicks = grid2.filter((t) => t.isTopPick);
+    expect(topPicks).toHaveLength(1);
+    const maxPref = Math.max(...grid2.map((t) => t.predictedPreference));
+    expect(topPicks[0].predictedPreference).toBe(maxPref);
+    expect(topPicks[0].predictedPreference).toBeGreaterThan(grid2[0].predictedPreference);
+    const lowPal = resolveClampedPalette("light", 0);
+    const highPal = resolveClampedPalette("light", 1);
+    expect(highPal.bodyLc).toBeGreaterThan(lowPal.bodyLc);
     const pheno = projectComfortDial(updated, 0.8);
     expect(pheno.measureCh).toBeGreaterThanOrEqual(48);
     expect(pheno.measureCh).toBeLessThanOrEqual(78);
@@ -143,6 +152,14 @@ describe("Reflow offline smoke suite", () => {
     expect(timedOut.status).toBe("timeout");
     expect(timedOut.fallbackUsed).toBe(true);
     expect(timedOut.biometricBytesLeaked).toBe(0);
+  });
+
+  it("strips reasoning <think> tags and configures gemini-3.1-flash-lite preset", () => {
+    expect(stripReasoningTags("<think>internal plan</think>\nAdapted layout.")).toBe(
+      "Adapted layout."
+    );
+    const gemini = PROVIDER_PRESETS.find((p) => p.id === "gemini");
+    expect(gemini?.defaultModel).toBe("gemini-3.1-flash-lite");
   });
 
   it("validates MVP Profile 0.3 manifests and networks across all 3 origins", () => {

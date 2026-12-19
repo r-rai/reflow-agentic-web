@@ -31,7 +31,7 @@
         },
         {
           "id": "sec-p4",
-          "text": "With regard to each equity security reported by Managers in the Information Tables of Form SHO, Managers must report the issuer's name and LEI, if it has one, and the equity security's title of class, CUSIP, and Financial Instrument Global Identifier (“FIGI”) (if any has been assigned). On Information Table 1, a Manager must report its gross short position at the close of regular trading hours on the last settlement date of the calendar month reporting period in terms of both the number of shares of the equity security for which information is being reported and the U.S. dollar value. Information Table 2 captures daily activity that establishes or increases, or reduces or decreases, a Manager's gross short position in each reported equity security. For each individual settlement date during the calendar month reporting period, a Manager must report “net” activity in the reported equity security. The net activity reported by a Manager must be expressed by a single number of shares of the reported equity security and reflects offsetting purchase and sale activity by Managers. A positive number of shares identified indicates net purchase activity in the equity security on the specified settlement date ( i.e., reducing a Manager's gross short position). A negative number of shares identified indicates net sale activity in the equity security on the specified settlement date ( i.e., increasing a Manager's gross short position).",
+          "text": "With regard to each equity security reported by Managers in the Information Tables of Form SHO, Managers must report the issuer's name and LEI, if it has one, and the equity security's title of class, CUSIP, and Financial Instrument Global Identifier (“FIGI”) (if any has been assigned). On Information Table 1, a Manager must report its gross short position at the close of regular trading hours on the last settlement date of the calendar month reporting period in terms of both the number of shares of the equity security for which information is being reported and the U.S. dollar value. Information Table 2 captures daily activity that establishes or increases, or reduces or decreases, a Manager's gross short position in each reported equity security. For each individual settlement date during the calendar month reporting period, a Manager must report “net” activity in the reported equity security. The net activity reported by a Manager must be expressed by a single number of shares of the reported equity security and reflects offsetting purchase and sale activity by Managers. A positive number of shares identified indicates net purchase activity in the equity security on the specified settlement date (i.e., reducing a Manager's gross short position). A negative number of shares identified indicates net sale activity in the equity security on the specified settlement date (i.e., increasing a Manager's gross short position).",
           "citations": []
         }
       ],
@@ -52,9 +52,9 @@
           "sourceUrl": "https://en.wikipedia.org/wiki/Equity_(finance)"
         },
         {
-          "term": "plenary",
-          "definition": "Fully attended by a plenum; for everyone's attendance.",
-          "sourceUrl": "https://en.wiktionary.org/wiki/plenary"
+          "term": "broker-dealer",
+          "definition": "In financial services, a broker-dealer is a natural person, company or other organization that engages in the business of trading securities for its own account or on behalf of its customers.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Broker-dealer"
         }
       ]
     },
@@ -84,14 +84,14 @@
           "id": "faa-p3",
           "text": "This action proposes to amend 14 CFR part 71 by modifying Class D and Class E airspace over Wrightstown, NJ. An evaluation of the Wrightstown, NJ airspace revealed a need to increase the dimensions of the Class D airspace and remove the associated Class E4 airspace in order to appropriately contain IFR operations at Mc Guire Field (Joint Base Mc Guire Dix Lakehurst). The Class E4 airspace proposed for removal would be replaced by Class D airspace since the extensions to the basic radius of the Class D airspace would be less than 2 miles. This action would increase the lateral dimensions of the Wrightstown, NJ Class D airspace from within a 4.5-mile radius of Mc Guire Field (Joint Base McGuire Dix Lakehurst) to within a 4.7-mile radius of Mc Guire Field (Joint Base McGuire Dix Lakehurst); and within 1.8 miles each side of the 347° bearing from the airport extending from the 4.7-mile radius to 5.8 miles north of the airport; and within 1.8 miles each side of the 052° bearing from the airport extending from the 4.7-mile radius to 5.7 miles northeast of the airport; and within 1.8 miles each side of the 182° bearing from the airport extending from the 4.7-mile radius to 5.6 miles south of the airport; and within 1.8 miles each side of the 224° bearing from the airport extending from the 4.7-mile radius to 5.8 miles southwest of the airport, excluding that airspace within a 0.2-mile radius of Redwing Airport. This action would also add verbiage to the Class D airspace legal description allowing for control tower operation times at the discretion of the USAF.",
           "citations": [
-            "14 CFR part"
+            "14 CFR part 71"
           ]
         }
       ],
       "jargonTerms": [
         {
           "term": "Class D airspace",
-          "definition": "The United States airspace system's classification scheme is intended to maximize pilot flexibility within acceptable levels of risk appropriate to the type of operation and traffic density within that class of airspace – in particular to provide separation an",
+          "definition": "The United States airspace system's classification scheme is intended to maximize pilot flexibility within acceptable levels of risk appropriate to the type of operation and traffic density within that class of airspace – in particular to provide separation and active control in areas of dense or high-speed flight operations.",
           "sourceUrl": "https://en.wikipedia.org/wiki/Airspace_types_(United_States)"
         },
         {
@@ -145,7 +145,7 @@
         },
         {
           "term": "first-pass metabolism",
-          "definition": "The first pass effect (FPE), also known as first-pass metabolism (FPM) or presystemic metabolism, is a phenomenon of drug metabolism at a specific location in the body which leads to a reduction in the concentration of the active drug before it reaches the sit",
+          "definition": "The first pass effect (FPE), also known as first-pass metabolism (FPM) or presystemic metabolism, is a phenomenon of drug metabolism at a specific location in the body which leads to a reduction in the concentration of the active drug before it reaches the site of action or systemic circulation.",
           "sourceUrl": "https://en.wikipedia.org/wiki/First_pass_effect"
         },
         {

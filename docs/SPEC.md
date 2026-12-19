@@ -19,7 +19,7 @@
 - **Primary Track:** Unified Open Agentic Web Challenge (Spec §7 Living Self-Redesigning Agentic Website + Reusable Cross-Origin Ergonomics/Lexicon Peers)
 - **Stacked Sponsor / Model Tracks (Max 2 — ping live by CP1):**
   1. MiniMax (`MiniMax-M2.5` via `/api/byok/v1` passthrough proxy — dev & testing primary — key obtained? Y — CP1 live ping PASS? pending)
-  2. Google Gemini (`gemini-2.5-flash` via `/api/byok/v1` passthrough proxy — demo & backup — key obtained? Y — CP1 live ping PASS? pending)
+  2. Google Gemini (`gemini-3.1-flash-lite` via `/api/byok/v1` passthrough proxy — demo & backup — key obtained? Y — CP1 live ping PASS? pending)
 - **Judging Criteria (verbatim Devpost Stage 2, 4 equally weighted after Stage 1 Pass/Fail):**
   - **Technological Implementation (25%):** Full MVP Profile 0.3 conformance across 3 genuine HTTPS+CORS origins, deterministic Verbatim Text Lock + APCA/Fitts + Sequential Gallery engines, fail-closed `#284` consent, zero-leak `sly_data`, and clean BYOK + `"Recorded Run"` resilience.
   - **Design (25%):** Complete, editorial, tactile product experience — zero chatbox clutter, draggable Original/Adapted Split Curtain, Comfort Dial + 3×3 living preview strip, and crisp `1440×900` & `390×844` responsive craft.
@@ -65,7 +65,7 @@
   - **Origin 3 (`reflow-lexicon`):** Separate Cloudflare Pages HTTPS+CORS origin publishing `agent-manifest.json`, `lexicon_peer.network.json`, `links.json`, `bridge/action-bridge.html`, `_headers` (`ACAO: *`) — fetches live Wiktionary/Wikipedia REST definitions (`ACAO: *`), proposes clause breaks, and exposes a deterministic tampered-edit test hook for verifying Origin 1's Text Lock.
 - **Tier A — Interactive HTTP / UI (`web-live-url`):** `<300ms` quiet inline status (`Live` or `"Recorded Run"`) — never a permanent multi-pill bar — `10000ms` hard external timeout, and deterministic `seed/demo-data.json` fallback (`fallbackUsed: true`, visibly labeled `"Recorded Run"`).
 - **Tier B — Batch / Benchmark Scripts:** `node scripts/app/bench-metrics.mjs --check` runs offline over real fetched Federal Register rules in `<10s` with zero LLM cost.
-- **Product LLM Spend Cap:** Total `$5.00` USD (`MiniMax-M2.5` dev cap `$2.00`, `gemini-2.5-flash` demo/backup cap `$3.00`); logged per run in `docs/AGENT-LOG.md`.
+- **Product LLM Spend Cap:** Total `$5.00` USD (`MiniMax-M2.5` dev cap `$2.00`, `gemini-3.1-flash-lite` demo/backup cap `$3.00`); logged per run in `docs/AGENT-LOG.md`.
 
 ## 4. Architecture, Contracts & Swarm Boundaries (Complete Lock Table)
 - **Tech Stack:** TypeScript + Vite 6 + React 19 + Tailwind CSS v4 + Vitest + Cloudflare Pages & Pages Functions (`node v22`, `npm`)

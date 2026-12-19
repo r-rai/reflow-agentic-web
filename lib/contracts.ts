@@ -102,6 +102,7 @@ export interface GalleryCandidate {
   phenotype: LayoutPhenotype;
   normalizedVector: number[];
   predictedPreference: number;
+  isTopPick?: boolean;
   bodyLc: number;
   minTargetPx: number;
 }
@@ -133,6 +134,8 @@ export interface MutationRevision {
   timestamp: string;
   action: string;
   summary: string;
+  dialValue: number;
+  manualMinTarget: number | null;
   phenotype: LayoutPhenotype;
   clauseSplitEnabled: boolean;
   glossesVisible: boolean;

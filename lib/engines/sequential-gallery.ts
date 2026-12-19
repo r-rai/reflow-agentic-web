@@ -173,7 +173,7 @@ const GALLERY_TEMPLATES: Array<{ label: string; vec: number[] }> = [
 export function generateGalleryGrid(state: GalleryState): GalleryCandidate[] {
   const anchor = state.observations.length > 0 ? state.observations[state.observations.length - 1].winner : null;
 
-  return GALLERY_TEMPLATES.map((tpl, idx) => {
+  const candidates = GALLERY_TEMPLATES.map((tpl, idx) => {
     const vec = anchor
       ? tpl.vec.map((v, i) => Math.max(0, Math.min(1, v * 0.72 + (anchor[i] ?? v) * 0.28)))
       : [...tpl.vec];
@@ -185,10 +185,23 @@ export function generateGalleryGrid(state: GalleryState): GalleryCandidate[] {
       phenotype,
       normalizedVector: vec,
       predictedPreference: Math.round(scoreCandidate(state, vec) * 1000) / 1000,
+      isTopPick: false,
       bodyLc: palette.bodyLc,
       minTargetPx: Math.max(44, Math.round(28 + phenotype.targetPadPx)),
     };
   });
+
+  if (state.observations.length > 0) {
+    let bestIdx = 0;
+    for (let i = 1; i < candidates.length; i++) {
+      if (candidates[i].predictedPreference > candidates[bestIdx].predictedPreference) {
+        bestIdx = i;
+      }
+    }
+    candidates[bestIdx].isTopPick = true;
+  }
+
+  return candidates;
 }
 
 export function phenotypeFromDialMatrix(dialT: number, polarity: PolarityMode): LayoutPhenotype {
