@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { handleByokProxy } from "./lib/runtime/byok-proxy";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -129,58 +130,40 @@ function devApiProxy(): Plugin {
         }
 
         if (parsedUrl.pathname.startsWith("/api/byok/")) {
-          const auth = req.headers["authorization"];
-          if (!auth || !String(auth).trim()) {
-            res.statusCode = 401;
-            res.setHeader("Content-Type", "application/json");
-            res.setHeader("Access-Control-Allow-Origin", "*");
-            res.end(JSON.stringify({ error: "Missing visitor API key" }));
-            return;
+          const method = req.method ?? "GET";
+          const headers = new Headers();
+          for (const [key, value] of Object.entries(req.headers)) {
+            if (key.startsWith(":")) continue;
+            if (Array.isArray(value)) {
+              for (const item of value) headers.append(key, item);
+            } else if (typeof value === "string") {
+              headers.set(key, value);
+            }
           }
-          const isMinimax = parsedUrl.pathname.startsWith("/api/byok/minimax/");
-          const isGemini = parsedUrl.pathname.startsWith("/api/byok/gemini/");
-          if (!isMinimax && !isGemini) {
-            res.statusCode = 404;
-            res.setHeader("Content-Type", "application/json");
-            res.end(JSON.stringify({ error: "Unknown BYOK route" }));
-            return;
+
+          let body: string | undefined;
+          if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+            const chunks: Buffer[] = [];
+            for await (const chunk of req) {
+              chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Buffer));
+            }
+            if (chunks.length > 0) {
+              body = Buffer.concat(chunks).toString("utf8");
+            }
           }
-          const targetBase = isMinimax
-            ? "https://api.minimax.io/"
-            : "https://generativelanguage.googleapis.com/";
-          const subPath = parsedUrl.pathname.replace(/^\/api\/byok\/(minimax|gemini)\//, "");
-          if (!/^(v1|v1beta\/openai)\/(chat\/completions|models)$/.test(subPath)) {
-            res.statusCode = 403;
-            res.setHeader("Content-Type", "application/json");
-            res.end(JSON.stringify({ error: `Disallowed proxy path: ${subPath}` }));
-            return;
-          }
-          const chunks: Buffer[] = [];
-          for await (const chunk of req) chunks.push(chunk as Buffer);
-          const body = chunks.length ? Buffer.concat(chunks) : undefined;
-          const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 10000);
-          try {
-            const upstream = await fetch(targetBase + subPath + parsedUrl.search, {
-              method: req.method,
-              headers: {
-                Authorization: String(auth),
-                "Content-Type": String(req.headers["content-type"] ?? "application/json"),
-              },
-              body: req.method === "GET" || req.method === "HEAD" ? undefined : body,
-              signal: ctrl.signal,
-            });
-            res.statusCode = upstream.status;
-            res.setHeader("Content-Type", upstream.headers.get("content-type") ?? "application/json");
-            res.setHeader("Access-Control-Allow-Origin", "*");
-            res.end(await upstream.text());
-          } catch (err) {
-            res.statusCode = 504;
-            res.setHeader("Content-Type", "application/json");
-            res.end(JSON.stringify({ error: String(err) }));
-          } finally {
-            clearTimeout(timer);
-          }
+
+          const webRequest = new Request(parsedUrl, {
+            method,
+            headers,
+            body,
+          });
+          const proxyRes = await handleByokProxy(webRequest, parsedUrl);
+          res.statusCode = proxyRes.status;
+          proxyRes.headers.forEach((value, key) => {
+            res.setHeader(key, value);
+          });
+          const resBody = await proxyRes.arrayBuffer();
+          res.end(resBody.byteLength > 0 ? Buffer.from(resBody) : undefined);
           return;
         }
         next();

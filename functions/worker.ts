@@ -6,15 +6,13 @@
 //   2. Live Federal Register body fetcher (/api/fedreg-body?doc=YYYY-NNNNN) with ACAO: *
 //   3. Static asset serving via env.ASSETS.fetch(request)
 
+import { BYOK_CORS_HEADERS, handleByokProxy } from "../lib/runtime/byok-proxy";
+
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
 
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type",
-};
+const CORS_HEADERS = BYOK_CORS_HEADERS;
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -55,66 +53,6 @@ function stripHtmlParagraphs(rawHtml: string): string[] {
 function extractCitations(text: string): string[] {
   const matches = text.match(/\b\d+\s+(?:CFR|U\.S\.C\.)\s*(?:§+\s*)?[\d.a-zA-Z()–-]+/g) ?? [];
   return [...new Set(matches.map((s) => s.replace(/[.,;:\s]+$/, "")))].slice(0, 6);
-}
-
-async function handleByokProxy(request: Request, url: URL): Promise<Response> {
-  if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
-  }
-
-  const auth = request.headers.get("Authorization")?.trim();
-  if (!auth) {
-    return jsonResponse(
-      { error: "Missing Authorization header. This Spec §4 proxy never supplies a server key." },
-      401
-    );
-  }
-
-  let upstreamBase = "";
-  let subPath = "";
-  if (url.pathname.startsWith("/api/byok/minimax/")) {
-    upstreamBase = "https://api.minimax.io/";
-    subPath = url.pathname.slice("/api/byok/minimax/".length);
-  } else if (url.pathname.startsWith("/api/byok/gemini/")) {
-    upstreamBase = "https://generativelanguage.googleapis.com/";
-    subPath = url.pathname.slice("/api/byok/gemini/".length);
-  } else {
-    return jsonResponse({ error: "Unknown BYOK proxy provider route." }, 404);
-  }
-
-  // Only allow safe LLM inference subpaths.
-  const allowedSubPath = /^(v1|v1beta\/openai)\/(chat\/completions|models)$/.test(subPath);
-  if (!allowedSubPath) {
-    return jsonResponse({ error: `Disallowed proxy path: ${subPath}` }, 403);
-  }
-
-  const targetUrl = upstreamBase + subPath + url.search;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 10000);
-  try {
-    const upstreamRes = await fetch(targetUrl, {
-      method: request.method,
-      headers: {
-        Authorization: auth,
-        "Content-Type": request.headers.get("Content-Type") ?? "application/json",
-      },
-      body: request.method === "GET" || request.method === "HEAD" ? undefined : await request.text(),
-      signal: ctrl.signal,
-    });
-
-    const text = await upstreamRes.text();
-    return new Response(text, {
-      status: upstreamRes.status,
-      headers: {
-        "Content-Type": upstreamRes.headers.get("Content-Type") ?? "application/json",
-        ...CORS_HEADERS,
-      },
-    });
-  } catch (err) {
-    return jsonResponse({ error: `Upstream timeout or error: ${String(err)}` }, 504);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 async function handleFedRegBody(url: URL): Promise<Response> {
