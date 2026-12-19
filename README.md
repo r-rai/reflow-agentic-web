@@ -50,7 +50,7 @@ All values below are measured deterministically on 3 real third-party documents 
 | Contrast gain (APCA Lc, raw → light / high-contrast) | `85.8` → `97.1` / `104.7` | `docs/metrics.json` | `node scripts/app/bench-metrics.mjs --check` |
 | Min tap height & Fitts ID (240px distance) | `18px` (`3.84` bits) → `58px` (`2.36` bits) | `docs/metrics.json` | `node scripts/app/bench-metrics.mjs --check` |
 | Average words per block (3-doc avg, sentence → clause) | `28.9` → `24.7` | `docs/metrics.json` | `node scripts/app/bench-metrics.mjs --check` |
-| HTTP/CORS/`401` proxy checks + Stage-1 official checker | `PASS` (3/3 local origins on `check_site.mjs`; live HTTP/CORS/`401` script) | `scripts/app/verify-conformance.mjs` | `node scripts/app/verify-conformance.mjs` |
+| HTTP/CORS/`401` proxy checks + Stage-1 official checker | `PASS` (3/3 live HTTPS origins on `check_site.mjs --scripted-only`; live HTTP/CORS/`401` script) | `scripts/app/verify-conformance.mjs` | `node scripts/app/verify-conformance.mjs` |
 
 ## Run It Locally
 ```bash
