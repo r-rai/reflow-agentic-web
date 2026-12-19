@@ -154,6 +154,144 @@ describe("Reflow offline smoke suite", () => {
     expect(timedOut.biometricBytesLeaked).toBe(0);
   });
 
+  it("blocks cross-origin and non-HTTP(S) entry.hocon URLs in loadPeerNetwork", async () => {
+    const allowedOrigin = "https://allowed.example";
+    const disallowedCases = [
+      "https://disallowed.example/net.json",
+      "//disallowed.example/net.json",
+      "data:application/json,{}",
+      "javascript:alert(1)",
+    ];
+
+    for (const badHocon of disallowedCases) {
+      const requestedUrls: string[] = [];
+      const mockFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url === `${allowedOrigin}/agent-manifest.json`) {
+          return new Response(
+            JSON.stringify({
+              networks: [{ name: "demo", front_man: "demo_agent", hocon: badHocon }],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } }
+          );
+        }
+        throw new Error(`Unexpected fetch to ${url}`);
+      };
+
+      const result = await loadPeerNetwork({
+        peerNetworkUrl: `${allowedOrigin}/demo`,
+        allowedPeers: [allowedOrigin],
+        rawConsentDecision: "allow",
+        slyData: seed.kinematicsPresets[0].slyData,
+        fetchImpl: mockFetch,
+      });
+
+      expect(result.status).toBe("blocked");
+      expect(result.fallbackUsed).toBe(true);
+      expect(result.biometricBytesLeaked).toBe(0);
+      expect(requestedUrls).toEqual([`${allowedOrigin}/agent-manifest.json`]);
+    }
+  });
+
+  it("rejects empty or non-string entry.hocon and cross-origin response redirects, while allowing valid same-origin hocon", async () => {
+    const allowedOrigin = "https://allowed.example";
+
+    // Empty / non-string entry.hocon
+    for (const invalidHocon of ["", "   ", null, 42]) {
+      const requestedUrls: string[] = [];
+      const mockFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        return new Response(
+          JSON.stringify({
+            networks: [{ name: "demo", front_man: "demo_agent", hocon: invalidHocon }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      };
+
+      const res = await loadPeerNetwork({
+        peerNetworkUrl: `${allowedOrigin}/demo`,
+        allowedPeers: [allowedOrigin],
+        rawConsentDecision: "allow",
+        slyData: seed.kinematicsPresets[0].slyData,
+        fetchImpl: mockFetch,
+      });
+      expect(res.status).toBe("error");
+      expect(res.fallbackUsed).toBe(true);
+      expect(requestedUrls).toEqual([`${allowedOrigin}/agent-manifest.json`]);
+    }
+
+    // Cross-origin redirect reflected on Response.url
+    const redirectedFetch: typeof fetch = async () => {
+      const response = new Response(
+        JSON.stringify({
+          networks: [{ name: "demo", front_man: "demo_agent", hocon: "./demo.network.json" }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+      Object.defineProperty(response, "url", {
+        value: "https://disallowed.example/agent-manifest.json",
+      });
+      return response;
+    };
+
+    const redirected = await loadPeerNetwork({
+      peerNetworkUrl: `${allowedOrigin}/demo`,
+      allowedPeers: [allowedOrigin],
+      rawConsentDecision: "allow",
+      slyData: seed.kinematicsPresets[0].slyData,
+      fetchImpl: redirectedFetch,
+    });
+    expect(redirected.status).toBe("blocked");
+    expect(redirected.fallbackUsed).toBe(true);
+
+    // Valid relative same-origin entry.hocon
+    const requestedUrls: string[] = [];
+    const redirectModes: Array<RequestRedirect | undefined> = [];
+    const validFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      redirectModes.push(init?.redirect);
+      if (url === `${allowedOrigin}/agent-manifest.json`) {
+        return new Response(
+          JSON.stringify({
+            networks: [{ name: "demo", front_man: "demo_agent", hocon: "./demo.network.json" }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url === `${allowedOrigin}/demo.network.json`) {
+        return new Response(
+          JSON.stringify({
+            tools: [{ name: "demo_agent" }, { name: "layout_helper" }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      throw new Error(`Unexpected fetch to ${url}`);
+    };
+
+    const loaded = await loadPeerNetwork({
+      peerNetworkUrl: `${allowedOrigin}/demo`,
+      allowedPeers: [allowedOrigin],
+      rawConsentDecision: "allow",
+      slyData: seed.kinematicsPresets[0].slyData,
+      fetchImpl: validFetch,
+    });
+    expect(loaded.status).toBe("loaded");
+    expect(loaded.fallbackUsed).toBe(false);
+    expect(loaded.frontMan).toBe("demo_agent");
+    expect(loaded.toolNames).toEqual(["demo_agent", "layout_helper"]);
+    expect(loaded.biometricBytesLeaked).toBe(0);
+    expect(requestedUrls).toEqual([
+      `${allowedOrigin}/agent-manifest.json`,
+      `${allowedOrigin}/demo.network.json`,
+    ]);
+    expect(redirectModes).toEqual(["error", "error"]);
+  });
+
   it("strips reasoning <think> tags and configures gemini-3.1-flash-lite preset", () => {
     expect(stripReasoningTags("<think>internal plan</think>\nAdapted layout.")).toBe(
       "Adapted layout."

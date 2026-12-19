@@ -46,6 +46,28 @@ function parsePeerNetworkUrl(peerNetworkUrl: string): { origin: string; base: st
   };
 }
 
+function isAllowedHttpProtocol(protocol: string): boolean {
+  return protocol === "https:" || protocol === "http:";
+}
+
+function getDisallowedResponseUrlReason(res: Response, expectedOrigin: string): string | null {
+  if (typeof res.url !== "string" || res.url.length === 0) {
+    return null;
+  }
+  try {
+    const responseUrl = new URL(res.url);
+    if (!isAllowedHttpProtocol(responseUrl.protocol)) {
+      return `Blocked peer response with disallowed scheme "${responseUrl.protocol}".`;
+    }
+    if (responseUrl.origin !== expectedOrigin) {
+      return `Blocked cross-origin peer redirect to "${responseUrl.origin}" (expected ${expectedOrigin}).`;
+    }
+    return null;
+  } catch {
+    return `Blocked peer response with invalid URL "${res.url}".`;
+  }
+}
+
 export async function loadPeerNetwork(opts: PeerLoadOptions): Promise<PeerLoadResult> {
   const started = Date.now();
   const timeoutMs = opts.timeoutMs ?? 10000;
@@ -118,8 +140,25 @@ export async function loadPeerNetwork(opts: PeerLoadOptions): Promise<PeerLoadRe
     const mRes = await fetchFn(manifestUrl, {
       method: "GET",
       mode: "cors",
+      redirect: "error",
       signal: ctrl.signal,
     });
+    const manifestUrlBlockReason = getDisallowedResponseUrlReason(mRes, parsed.origin);
+    if (manifestUrlBlockReason) {
+      return {
+        origin: parsed.origin,
+        networkName: parsed.networkName,
+        status: "blocked",
+        consentDecision: decision,
+        frontMan: null,
+        toolNames: [],
+        outboundPayload,
+        biometricBytesLeaked: audit.biometricBytesLeaked,
+        error: manifestUrlBlockReason,
+        latencyMs: Date.now() - started,
+        fallbackUsed: true,
+      };
+    }
     if (!mRes.ok) {
       throw new Error(`Manifest fetch returned HTTP ${mRes.status}`);
     }
@@ -128,13 +167,52 @@ export async function loadPeerNetwork(opts: PeerLoadOptions): Promise<PeerLoadRe
     if (!entry) {
       throw new Error(`Network "${parsed.networkName}" not found in ${manifestUrl}`);
     }
+    if (typeof entry.hocon !== "string" || entry.hocon.trim().length === 0) {
+      throw new Error(`Network "${parsed.networkName}" has an invalid or empty hocon path.`);
+    }
 
-    const netUrl = new URL(entry.hocon, `${parsed.base}/`).toString();
+    const resolvedNetUrl = new URL(entry.hocon, `${parsed.base}/`);
+    if (!isAllowedHttpProtocol(resolvedNetUrl.protocol) || resolvedNetUrl.origin !== parsed.origin) {
+      return {
+        origin: parsed.origin,
+        networkName: parsed.networkName,
+        status: "blocked",
+        consentDecision: decision,
+        frontMan: null,
+        toolNames: [],
+        outboundPayload,
+        biometricBytesLeaked: audit.biometricBytesLeaked,
+        error: !isAllowedHttpProtocol(resolvedNetUrl.protocol)
+          ? `Blocked peer network URL with disallowed scheme "${resolvedNetUrl.protocol}".`
+          : `Blocked cross-origin peer network URL "${resolvedNetUrl.origin}" (expected ${parsed.origin}).`,
+        latencyMs: Date.now() - started,
+        fallbackUsed: true,
+      };
+    }
+
+    const netUrl = resolvedNetUrl.toString();
     const nRes = await fetchFn(netUrl, {
       method: "GET",
       mode: "cors",
+      redirect: "error",
       signal: ctrl.signal,
     });
+    const networkUrlBlockReason = getDisallowedResponseUrlReason(nRes, parsed.origin);
+    if (networkUrlBlockReason) {
+      return {
+        origin: parsed.origin,
+        networkName: parsed.networkName,
+        status: "blocked",
+        consentDecision: decision,
+        frontMan: null,
+        toolNames: [],
+        outboundPayload,
+        biometricBytesLeaked: audit.biometricBytesLeaked,
+        error: networkUrlBlockReason,
+        latencyMs: Date.now() - started,
+        fallbackUsed: true,
+      };
+    }
     if (!nRes.ok) {
       throw new Error(`Network definition fetch returned HTTP ${nRes.status}`);
     }
