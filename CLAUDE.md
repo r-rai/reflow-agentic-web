@@ -3,13 +3,8 @@
 This file provides guidance to Claude Code (claude.ai/code) when working in this repository.
 
 ## Repository State
-(`architect`: replace this section at CP0 in event repos.)
-
-This is a reusable hackathon harness (agents, skills, rules, lifecycle hooks, doc templates), documented in `HACKATHON-PLAYBOOK.md`. As shipped it has zero application code, package manifests, or `README.md` (MLH/Devpost compliant).
-
-The kit source is a git repo. Every kit commit carries a `Kit-Source: hackathon-agent-kit` trailer, and kit-only plans/audits live in `kit-meta/`. `kickoff.sh` refuses to run where that history or `kit-meta/` is present.
-
-At kickoff: create a fresh folder after the official start, copy the kit in without `.git`, `kit-meta/`, or `.claude/worktrees/` (`rsync -a --exclude .git --exclude kit-meta --exclude .claude/worktrees <kit>/ .`), run `bash scripts/kickoff.sh --format <multiday|48h|24h> --deliverable <web-live-url|deck-video-repo|cli|notebook>` (defaults to `multiday` for 3–5 day sprints + `web-live-url`), then make the harness-only first commit.
+**Reflow** (Open Agentic Web Challenge, `multiday` · `web-live-url`, CP0 frozen on 2026-12-19).
+Spec §7 living self-redesigning reading surface deployed across **3 independent Cloudflare Pages HTTPS+CORS origins** (`reflow-host`, `reflow-ergonomics`, `reflow-lexicon`). Real verbatim public records live in `seed/demo-data.json` (Federal Register `2026-25756`, `2026-25836`, Wikipedia `Pharmacokinetics`). Primary engines (`1 + 1` cap): Pointer-Kinematics Friction Field + WCAG 3.0 APCA/Fitts solver (`SIGIR '16/'20`) and Sequential Gallery Preferential BO (`SIGGRAPH '20`), guarded by a SHA-256 Verbatim Text Lock, fail-closed `#284` consent, `<10s` `#252` peer timeout, and `0 bytes` biometric `sly_data` egress. No product code exists yet — active work order is `docs/plans/cp1-walking-skeleton.md`.
 
 ## Role in the Dual-Agent Loop (Claude Pro: 5h Windows + Weekly Cap)
 The loop is **`plan -> execute -> review`**:
@@ -37,7 +32,8 @@ Quota: check `/usage` (5h % and weekly %) before every `opus` run and log it at 
 - Harness self-test (after editing any script, hook, or settings file): `bash scripts/test-gate.sh`
 - Fast / Full / Pre-submit gate: `VERIFY_FAST=1 ./scripts/verify.sh` | `./scripts/verify.sh` | `VERIFY_SUBMIT=1 ./scripts/verify.sh`
 - Pre-submit sanity: `bash scripts/cleanup-for-submit.sh` (`--apply` removes `templates/` once SPEC/GOALS/README exist)
-- Dev server / smoke test: set at CP0 (e.g. `npm run dev`, `npm run test:smoke`, `pytest -q`)
+- Dev server / build / smoke test (wired in CP1): `npm run dev` | `npm run build` | `npm run test:smoke`
+- Benchmark / conformance verification (wired in CP1): `node scripts/app/bench-metrics.mjs --check` | `node scripts/app/verify-conformance.mjs`
 
 ## Architecture & Swarm Locks
 - **Cross-platform native skills**: `.agents/skills/` holds all 10 skills (ideation, 6 build/QA/pitch skills, plus 3 quota-failover skills for `architect`, `reviewer`, `judge-auditor`), exposed natively to Claude Code via `.claude/skills/` symlinks.

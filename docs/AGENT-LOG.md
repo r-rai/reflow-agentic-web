@@ -9,6 +9,7 @@ Log Claude Pro `/usage` (5h session % and weekly %) and Antigravity quota notes 
 | Checkpoint | Timestamp | Claude 5h % | Claude Weekly % | Model / Mode | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | CP0 | — | — | — | `opus` / `sonnet` | Initial kickoff & SPEC review |
+| CP0-freeze | 2026-12-19 | — | — | Antigravity (`Neon` + 5 scouts + 2 crowd sims + contrarian) | Froze **Reflow** (Merge A) spec, 3-origin architecture, real `seed/demo-data.json`, and `cp1-walking-skeleton.md` |
 
 ## Product LLM Spend Ledger
 
@@ -16,8 +17,9 @@ Track all product/pipeline LLM calls against the cap approved in `docs/SPEC.md` 
 
 | Timestamp | Provider / Model | Work Order / Stage | Requests / Tokens | Est. Cost (USD) | Cap Remaining |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| — | — | — | — | — | — |
+| 2026-12-19 | None (zero product LLM calls) | CP0 | 0 / 0 | `$0.00` | `$5.00` |
 
 ## Milestone & Review History
 
 - **[CP0]:** Repository initialized from `hackathon-agent-kit`.
+- **[CP0-freeze]:** Audited Devpost rules, MVP Profile 0.3, `conformance/criteria.mjs`, and 191 live submissions. Froze **Reflow** (`docs/SPEC.md`, `docs/GOALS.md`, `docs/plans/cp1-walking-skeleton.md`), fetched real verbatim seed records (`seed/demo-data.json`), updated `CLAUDE.md` and `scripts/secret-patterns.txt` (`otk_v1_`).

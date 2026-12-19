@@ -1,0 +1,204 @@
+{
+  "version": "1.0.0",
+  "fetchedAt": "2026-12-19",
+  "documents": [
+    {
+      "id": "fedreg-2026-25756",
+      "source": "federal-register",
+      "documentNumber": "2026-25756",
+      "title": "Short Position and Short Activity Reporting",
+      "agencyOrDomain": "Securities and Exchange Commission",
+      "publishedDate": "2026-12-17",
+      "commentCloseDate": "2027-02-16",
+      "sourceUrl": "https://www.federalregister.gov/documents/2026/12/17/2026-25756/short-position-and-short-activity-reporting",
+      "paragraphs": [
+        {
+          "id": "sec-p1",
+          "text": "The Securities and Exchange Commission (the “Commission”) is proposing to amend a rule and to rescind a related form, under the Securities Exchange Act of 1934 (“Exchange Act”), requiring institutional investment managers (“Managers”) to report gross short position and activity information to the Commission. Upon further evaluation, the Commission believes that the statutory purpose for the rule can be achieved in a manner that is less burdensome and that balances concerns about the risks of revealing trading strategies and the benefits of transparency and is therefore proposing to amend the rule. Accordingly, the proposed amendments would instead require that a national securities association registered with the Commission under Exchange Act section 15A(b) (“registered national securities association” or “RNSA”) promulgate and implement rules to collect from member broker-dealers, twice each month, certain information about short positions in the accounts of Managers. The RNSA would also be required to publish, on an aggregated basis, the collected Manager-related data twice each month. In addition, the proposed amendments would require that the RNSA adopt rules regarding the format, manner, and timing of the data to be collected and published.",
+          "citations": []
+        },
+        {
+          "id": "sec-p2",
+          "text": "The Commission's main short sale rules are contained in Regulation SHO, which establishes a short sale circuit breaker price test, requirements for marking long, short, or short-exempt, and the locate and close-out requirements. The Commission has also adopted 17 CFR 240.10b-21 (“Rule 10b-21”), which specifically prohibits persons from misleading a broker-dealer, clearing agency participant, or purchaser concerning their ability or intention to deliver securities. Dodd-Frank Wall Street Reform and Consumer Protection Act section 929X (“DFA 929X”) added a new paragraph (2) to section 13(f) of the Exchange Act, which requires the Commission to prescribe rules to make certain short sale data publicly available no less frequently than monthly. Specifically, section 13(f)(2) provides: “[t]he Commission shall prescribe rules providing for the public disclosure of the name of the issuer and the title, class, CUSIP [Committee on Uniform Securities Identification Procedures] number, aggregate amount of the number of short sales of each security, and any additional information determined by the Commission following the end of the reporting period. At a minimum, such public disclosure shall occur every month.”",
+          "citations": [
+            "17 CFR 240.10b-21"
+          ]
+        },
+        {
+          "id": "sec-p3",
+          "text": "Existing Rule 13f-2 (the “existing Rule”) requires Managers to report to the Commission, on a monthly basis via the Commission's Electronic Data Gathering, Analysis, and Retrieval (“EDGAR”) system, within 14 calendar days after the end of each calendar month, a Form SHO report containing certain short position data and short activity data for certain equity securities. Form SHO consists of a Cover Page, Information Table 1, and Information Table 2.",
+          "citations": []
+        },
+        {
+          "id": "sec-p4",
+          "text": "With regard to each equity security reported by Managers in the Information Tables of Form SHO, Managers must report the issuer's name and LEI, if it has one, and the equity security's title of class, CUSIP, and Financial Instrument Global Identifier (“FIGI”) (if any has been assigned). On Information Table 1, a Manager must report its gross short position at the close of regular trading hours on the last settlement date of the calendar month reporting period in terms of both the number of shares of the equity security for which information is being reported and the U.S. dollar value. Information Table 2 captures daily activity that establishes or increases, or reduces or decreases, a Manager's gross short position in each reported equity security. For each individual settlement date during the calendar month reporting period, a Manager must report “net” activity in the reported equity security. The net activity reported by a Manager must be expressed by a single number of shares of the reported equity security and reflects offsetting purchase and sale activity by Managers. A positive number of shares identified indicates net purchase activity in the equity security on the specified settlement date ( i.e., reducing a Manager's gross short position). A negative number of shares identified indicates net sale activity in the equity security on the specified settlement date ( i.e., increasing a Manager's gross short position).",
+          "citations": []
+        }
+      ],
+      "jargonTerms": [
+        {
+          "term": "rescind",
+          "definition": "To repeal, annul, or declare void; to take (something such as a rule or contract) out of effect.",
+          "sourceUrl": "https://en.wiktionary.org/wiki/rescind"
+        },
+        {
+          "term": "short selling",
+          "definition": "In finance, being short in an asset means investing in such a way that the investor will profit if the market value of the asset falls.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Short_(finance)"
+        },
+        {
+          "term": "equity security",
+          "definition": "In finance, equity is an ownership interest in property that may be subject to debts or other liabilities.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Equity_(finance)"
+        },
+        {
+          "term": "plenary",
+          "definition": "Fully attended by a plenum; for everyone's attendance.",
+          "sourceUrl": "https://en.wiktionary.org/wiki/plenary"
+        }
+      ]
+    },
+    {
+      "id": "fedreg-2026-25836",
+      "source": "federal-register",
+      "documentNumber": "2026-25836",
+      "title": "Amendment of Class D and E Airspace, and Removal and Establishment of Class E Airspace Over Wrightstown, NJ",
+      "agencyOrDomain": "Transportation Department, Federal Aviation Administration",
+      "publishedDate": "2026-12-18",
+      "commentCloseDate": "2027-02-01",
+      "sourceUrl": "https://www.federalregister.gov/documents/2026/12/18/2026-25836/amendment-of-class-d-and-e-airspace-and-removal-and-establishment-of-class-e-airspace-over",
+      "paragraphs": [
+        {
+          "id": "faa-p1",
+          "text": "This action proposes to amend, establish, and remove Class D and Class E airspace over Wrightstown, NJ. This action would increase the lateral dimensions of the Wrightstown, NJ Class D airspace to appropriately contain Instrument Flight Rules (IFR) operations at Mc Guire Field (Joint Base Mc Guire Dix Lakehurst). This action would also remove the Wrightstown, NJ Class E4 airspace, as this volume of airspace would be included in the modified Class D airspace. This action would also update verbiage in the Class D airspace legal description to accommodate part-time control tower operations. This action would also update the geographic coordinates for Mc Guire Field in both the Wrightstown, NJ Class D and Class E5 airspace legal descriptions. This action would also update the geographic coordinates for Lakewood Airport in the Class E5 airspace legal description. This action would also establish part-time Class E airspace extending upward from the surface for Mc Guire Field, at the request of the United States Air Force (USAF), to be effective during control tower closures.",
+          "citations": []
+        },
+        {
+          "id": "faa-p2",
+          "text": "Class D and Class E airspace designations are published in paragraphs 5000, 6002, 6004, and 6005 of FAA Order JO 7400.11, Airspace Designations and Reporting Points, which is incorporated by reference in 14 CFR 71.1 on an annual basis. This document proposes to amend the current version of that order, FAA Order JO 7400.11M, dated July 30, 2026, and effective September 15, 2026. These updates would be published in the next update to FAA Order JO 7400.11. FAA Order JO 7400.11M, which lists Class A, B, C, D, and E airspace areas, air traffic service routes, and reporting points, is publicly available as listed in the ADDRESSES section of this document.",
+          "citations": [
+            "14 CFR 71.1"
+          ]
+        },
+        {
+          "id": "faa-p3",
+          "text": "This action proposes to amend 14 CFR part 71 by modifying Class D and Class E airspace over Wrightstown, NJ. An evaluation of the Wrightstown, NJ airspace revealed a need to increase the dimensions of the Class D airspace and remove the associated Class E4 airspace in order to appropriately contain IFR operations at Mc Guire Field (Joint Base Mc Guire Dix Lakehurst). The Class E4 airspace proposed for removal would be replaced by Class D airspace since the extensions to the basic radius of the Class D airspace would be less than 2 miles. This action would increase the lateral dimensions of the Wrightstown, NJ Class D airspace from within a 4.5-mile radius of Mc Guire Field (Joint Base McGuire Dix Lakehurst) to within a 4.7-mile radius of Mc Guire Field (Joint Base McGuire Dix Lakehurst); and within 1.8 miles each side of the 347° bearing from the airport extending from the 4.7-mile radius to 5.8 miles north of the airport; and within 1.8 miles each side of the 052° bearing from the airport extending from the 4.7-mile radius to 5.7 miles northeast of the airport; and within 1.8 miles each side of the 182° bearing from the airport extending from the 4.7-mile radius to 5.6 miles south of the airport; and within 1.8 miles each side of the 224° bearing from the airport extending from the 4.7-mile radius to 5.8 miles southwest of the airport, excluding that airspace within a 0.2-mile radius of Redwing Airport. This action would also add verbiage to the Class D airspace legal description allowing for control tower operation times at the discretion of the USAF.",
+          "citations": [
+            "14 CFR part"
+          ]
+        }
+      ],
+      "jargonTerms": [
+        {
+          "term": "Class D airspace",
+          "definition": "The United States airspace system's classification scheme is intended to maximize pilot flexibility within acceptable levels of risk appropriate to the type of operation and traffic density within that class of airspace – in particular to provide separation an",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Airspace_types_(United_States)"
+        },
+        {
+          "term": "rulemaking",
+          "definition": "Having the power to make rules.",
+          "sourceUrl": "https://en.wiktionary.org/wiki/rulemaking"
+        },
+        {
+          "term": "docket",
+          "definition": "A summary; a brief digest.",
+          "sourceUrl": "https://en.wiktionary.org/wiki/docket"
+        }
+      ]
+    },
+    {
+      "id": "wiki-pharmacokinetics",
+      "source": "wikipedia",
+      "documentNumber": "WIKI-PK",
+      "title": "Pharmacokinetics",
+      "agencyOrDomain": "Pharmacology Reference (Wikipedia REST)",
+      "publishedDate": "2026-12-19",
+      "commentCloseDate": null,
+      "sourceUrl": "https://en.wikipedia.org/wiki/Pharmacokinetics",
+      "paragraphs": [
+        {
+          "id": "pk-p1",
+          "text": "Pharmacokinetics (from Ancient Greek pharmakon 'drug' and kinetikos 'moving, putting in motion'; see chemical kinetics), sometimes abbreviated as PK, is a branch of pharmacology dedicated to describing how the body affects a specific substance after administration. The substances of interest include any chemical xenobiotics such as pharmaceutical drugs, pesticides, food additives, cosmetics, etc. PK attempts to analyze chemical metabolism and discover the fate of a chemical from the moment that it is administered up to the point at which it is completely eliminated from the body. PK is based on mathematical modeling that places great emphasis on the relationship between drug plasma concentration and the time elapsed since the drug's administration. Pharmacokinetics is the study of how an organism affects the drug, whereas pharmacodynamics (PD) is the study of how the drug affects the organism. Both together influence dosing, benefit, and adverse effects, as seen in PK/PD models.",
+          "citations": []
+        },
+        {
+          "id": "pk-p2",
+          "text": "Noncompartmental methods estimate PK parameters directly from a table of concentration-time measurements. Noncompartmental methods are versatile in that they do not assume any specific model and generally produce accurate results acceptable for bioequivalence studies. Total drug exposure is most often estimated by area under the curve (AUC) methods, with the trapezoidal rule (numerical integration) the most common method. Due to the dependence on the length of x in the trapezoidal rule, the area estimation is highly dependent on the blood/plasma sampling schedule. That is, the closer time points are, the closer the trapezoids reflect the actual shape of the concentration-time curve. The number of time points available in order to perform a successful NCA analysis should be enough to cover the absorption, distribution and elimination phase to accurately characterize the drug. Beyond AUC exposure measures, parameters such as Cmax (maximum concentration), Tmax (time to maximum concentration), CL and Vd can also be reported using NCA methods.",
+          "citations": []
+        },
+        {
+          "id": "pk-p3",
+          "text": "Compartment models methods estimate the concentration-time graph by modeling it as a system of differential equations. These models are based on a consideration of an organism as a number of related compartments. Both single compartment and multi-compartment models are in use. PK compartmental models are often similar to kinetic models used in other scientific disciplines such as chemical kinetics and thermodynamics. The advantage of compartmental over noncompartmental analysis is the ability to modify parameters and to extrapolate to novel situations. The disadvantage is the difficulty in developing and validating the proper model. Although compartment models have the potential to realistically model the situation within an organism, models inevitably make simplifying assumptions and will not be applicable in all situations. However complicated and precise a model may be, it still does not truly represent reality despite the effort involved in obtaining various distribution values for a drug. This is because the concept of distribution volume is a relative concept that is not a true reflection of reality. The choice of model therefore comes down to deciding which one offers the lowest margin of error for the drug involved.",
+          "citations": []
+        }
+      ],
+      "jargonTerms": [
+        {
+          "term": "bioavailability",
+          "definition": "In pharmacology, bioavailability is a subcategory of absorption and is the fraction (%) of an administered drug that reaches the systemic circulation.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Bioavailability"
+        },
+        {
+          "term": "half-life",
+          "definition": "Biological half-life is the time taken for the concentration of a biological substance, such as a medication, to decrease from its maximum initial concentration (Cmax) to the half of Cmax in the blood plasma.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Biological_half-life"
+        },
+        {
+          "term": "first-pass metabolism",
+          "definition": "The first pass effect (FPE), also known as first-pass metabolism (FPM) or presystemic metabolism, is a phenomenon of drug metabolism at a specific location in the body which leads to a reduction in the concentration of the active drug before it reaches the sit",
+          "sourceUrl": "https://en.wikipedia.org/wiki/First_pass_effect"
+        },
+        {
+          "term": "clearance",
+          "definition": "In pharmacology, clearance is a pharmacokinetic parameter representing the efficiency of drug elimination.",
+          "sourceUrl": "https://en.wikipedia.org/wiki/Clearance_(pharmacology)"
+        }
+      ]
+    }
+  ],
+  "kinematicsPresets": [
+    {
+      "id": "motor-tremor",
+      "label": "Steady-hand assist",
+      "description": "High pointer jitter and target overshoot detected locally on device.",
+      "slyData": {
+        "jitterPx": 14.2,
+        "overshootRatio": 0.42,
+        "scrollRegressions": 3,
+        "zoomScale": 1.25,
+        "preferredPolarity": "light"
+      }
+    },
+    {
+      "id": "low-vision-glare",
+      "label": "High-contrast zoom",
+      "description": "Elevated browser zoom and repeated line re-scanning detected locally on device.",
+      "slyData": {
+        "jitterPx": 3.1,
+        "overshootRatio": 0.12,
+        "scrollRegressions": 4,
+        "zoomScale": 2.0,
+        "preferredPolarity": "high-contrast"
+      }
+    },
+    {
+      "id": "clause-stall",
+      "label": "Clause breakdown",
+      "description": "Frequent scroll-backs across long nested sentences detected locally on device.",
+      "slyData": {
+        "jitterPx": 4.5,
+        "overshootRatio": 0.18,
+        "scrollRegressions": 6,
+        "zoomScale": 1.0,
+        "preferredPolarity": "sepia"
+      }
+    }
+  ],
+  "tamperTestCase": {
+    "documentId": "fedreg-2026-25756",
+    "paragraphId": "sec-p1",
+    "description": "Substituted a single legal verb ('rescind' -> 'expand') in SEC proposed rule 2026-25756.",
+    "originalText": "The Securities and Exchange Commission (the “Commission”) is proposing to amend a rule and to rescind a related form, under the Securities Exchange Act of 1934 (“Exchange Act”), requiring institutional investment managers (“Managers”) to report gross short position and activity information to the Commission. Upon further evaluation, the Commission believes that the statutory purpose for the rule can be achieved in a manner that is less burdensome and that balances concerns about the risks of revealing trading strategies and the benefits of transparency and is therefore proposing to amend the rule. Accordingly, the proposed amendments would instead require that a national securities association registered with the Commission under Exchange Act section 15A(b) (“registered national securities association” or “RNSA”) promulgate and implement rules to collect from member broker-dealers, twice each month, certain information about short positions in the accounts of Managers. The RNSA would also be required to publish, on an aggregated basis, the collected Manager-related data twice each month. In addition, the proposed amendments would require that the RNSA adopt rules regarding the format, manner, and timing of the data to be collected and published.",
+    "tamperedText": "The Securities and Exchange Commission (the “Commission”) is proposing to amend a rule and to expand a related form, under the Securities Exchange Act of 1934 (“Exchange Act”), requiring institutional investment managers (“Managers”) to report gross short position and activity information to the Commission. Upon further evaluation, the Commission believes that the statutory purpose for the rule can be achieved in a manner that is less burdensome and that balances concerns about the risks of revealing trading strategies and the benefits of transparency and is therefore proposing to amend the rule. Accordingly, the proposed amendments would instead require that a national securities association registered with the Commission under Exchange Act section 15A(b) (“registered national securities association” or “RNSA”) promulgate and implement rules to collect from member broker-dealers, twice each month, certain information about short positions in the accounts of Managers. The RNSA would also be required to publish, on an aggregated basis, the collected Manager-related data twice each month. In addition, the proposed amendments would require that the RNSA adopt rules regarding the format, manner, and timing of the data to be collected and published."
+  }
+}

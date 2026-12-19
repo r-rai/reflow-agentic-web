@@ -1,59 +1,87 @@
-# Hackathon Specification (copied from `templates/SPEC-TEMPLATE.md` to `docs/SPEC.md` at kickoff)
+# Hackathon Specification — Reflow (Open Agentic Web Challenge)
 
 ## 1. CP0 Rules, Track Archetype & Judging Digest
-- **Hackathon Name & Deadline:** [Event Name] — [Date/Time + Timezone] (internal submit target: deadline − 2h)
+- **Hackathon Name & Deadline:** Open Agentic Web Challenge (Cognizant AI Lab, MIT Media Lab NANDA, Mozilla Otari, AWS, UT Austin) — January 11, 2027, 16:00 UTC / 8:00 AM PST / 9:30 PM IST (3–5 day sprint target: Dec 19–23, 2026; internal submit target: deadline − 2h)
 - **Format & Deliverable Profile:** `multiday` · `web-live-url`
-- **CP0 Sources Digested:** [Official Rubric URL/Doc] · [Participant Guide] · [Organizer Explainer Video(s)] · [FAQ]
+- **CP0 Sources Digested:** Official Devpost Portal (`https://cognizant-agenticweb.devpost.com/`) · MVP Profile 0.3 Spec (`cognizant-ai-labs/agentic-web/docs/worldwide_agentic_web_mvp_spec.md`) · Stage-1 Conformance Suite (`conformance/criteria.mjs`, `conformance/README.md`, `conformance/judging.md`) · Live Competitor Directory (`docs/agentic_websites.md`, all 191 entries audited on 2026-12-19) · Provider Docs (`docs/providers/providers.md`)
 - **Rules Conflict Table (*written rules win over verbal/video answers*):**
   | Topic | Written Rule | Verbal / Video / FAQ Note | Controlling Rule |
   | :--- | :--- | :--- | :--- |
-  | [e.g., Pre-existing code / AI disclosure] | [Exact rule] | [Clarification] | [Written rule] |
+  | Stage 1 vs Stage 2 | `conformance/check_site.mjs` (28 checks) is a Pass/Fail gate before Stage 2 scoring | Live interactive UX matters for human judges | Pass 100% of `check_site.mjs` (`S1–S2`, `M1–M5`, `L1`, `N1–N12`, `F1`, `P1–P6`) across all 3 deployed origins |
+  | Zero-key UX vs BYOK Check (`#281`) | Automated checker skips buttons matching `demo`/`no key`/`keyless` and runs 1 live model request via judge BYOK key | Human judges appreciate instant zero-key exploration | Offer instant zero-key mode for humans AND explicit `data-agent-check="key|key-save|input|send"` controls wired to direct CORS providers (Otari, OpenRouter, OpenAI) |
+  | BYOK Forwarding Proxy (Spec §4) | Same-origin forwarding proxy allowed for non-CORS providers (MiniMax, Gemini) only if it forwards the visitor's `Authorization` header untouched and never substitutes a server key | Direct browser calls fail CORS on MiniMax and Gemini OpenAI-compat endpoints | Strict passthrough proxy at `functions/api/byok/[[path]].ts` returning HTTP `401` on invalid/fake keys |
+  | Peer Consent Semantics (Spec §5 / `#284`) | Default cross-origin consent must fail closed | Upstream runtime `#284` lets non-`"decline"` values pass through | Any non-explicit-allow answer (`"no"`, `"cancel"`, `Esc`, backdrop close) resolves to exact `"decline"` with `data-d="decline"` preserved |
+  | Open Source Mandate | All submitted code must be open-source | Reusable components encouraged | Include Apache-2.0 `LICENSE` in public GitHub repo |
 - **Optional Track Toggles:**
-  - **Sponsor Tracks (Max 2):** `[Enabled / None]`
-  - **Devpost Copy:** `[Required / Optional]`
-  - **Hosted Live URL:** `[Required / Optional]`
-- **Primary Track:** [Main Prize Track]
+  - **Sponsor Tracks (Max 2):** `None (Unified Prize Pool: 1st $5,000 + $1,500 Otari credits; 2nd $3,000 + $750 Otari; 3rd $2,000 + $500 Otari)`
+  - **Devpost Copy:** `Required`
+  - **Hosted Live URL:** `Required (3 live Cloudflare Pages HTTPS origins)`
+- **Primary Track:** Unified Open Agentic Web Challenge (Spec §7 Living Self-Redesigning Agentic Website + Reusable Cross-Origin Ergonomics/Lexicon Peers)
 - **Stacked Sponsor / Model Tracks (Max 2 — ping live by CP1):**
-  1. [Provider / Sponsor #1 — core integration point — key obtained? Y/N — CP1 live ping PASS?]
-  2. [Provider / Sponsor #2 — core integration point — key obtained? Y/N — CP1 live ping PASS?]
-- **Judging Criteria (copy exact event wording & weights; `judge-auditor` scores against these):**
-  - [Criterion 1 (weight)]: [How we score full marks]
-  - [Criterion 2 (weight)]: [How we score full marks]
-  - [Criterion 3 (weight)]: [How we score full marks]
-- **Published Judges (`judge-auditor` panel source):** [Name — role/affiliation — 1-line focus from their public bio — source link; or `None published`]
+  1. MiniMax (`MiniMax-M2.5` via `/api/byok/v1` passthrough proxy — dev & testing primary — key obtained? Y — CP1 live ping PASS? pending)
+  2. Google Gemini (`gemini-2.5-flash` via `/api/byok/v1` passthrough proxy — demo & backup — key obtained? Y — CP1 live ping PASS? pending)
+- **Judging Criteria (verbatim Devpost Stage 2, 4 equally weighted after Stage 1 Pass/Fail):**
+  - **Technological Implementation (25%):** Full MVP Profile 0.3 conformance across 3 genuine HTTPS+CORS origins, deterministic Verbatim Text Lock + APCA/Fitts + Sequential Gallery engines, fail-closed `#284` consent, zero-leak `sly_data`, and clean BYOK + `"Recorded Run"` resilience.
+  - **Design (25%):** Complete, editorial, tactile product experience — zero chatbox clutter, draggable Original/Adapted Split Curtain, Comfort Dial + 3×3 living preview strip, and crisp `1440×900` & `390×844` responsive craft.
+  - **Potential Impact (25%):** Solves a real civic & accessibility pain — making dense Federal Register rules and technical references legible for readers with motor, visual, or cognitive strain without uploading biometric telemetry or risking altered legal wording.
+  - **Quality of the Idea (25%):** Literally implements the untouched Spec §7 vision (*agents auto redesigning a web page as it is being used*), completely outside all 5 crowd clusters across 191 live submissions.
+- **Published Judges (`judge-auditor` panel source):**
+  - **Babak Hodjat** — Chief AI Officer, Cognizant; co-inventor of Siri & Neuro SAN — authored Spec §7 note advocating non-chatbot living agentic pages — Devpost challenge page
+  - **Ramesh Raskar** — Professor, MIT Media Lab; Founder, Project NANDA — computational sensing, perceptual systems, and privacy-preserving decentralized agent sovereignty — Devpost challenge page
+  - **Risto Miikkulainen** — Professor of Computer Science, UT Austin & VP of Evolutionary AI, Cognizant AI Lab — interactive evolutionary & multi-objective optimization — Devpost challenge page
 
 ## 2. Core Problem & 120-Second Demo Storyboard (Mechanism-First Scope)
 *Rule: Cut anything not shown in these 4 beats UNLESS it is a core mechanism directly scored by a §1 judging criterion — and name that criterion next to it.*
-- **Target User & Pain Point:** [Specific persona — 1-sentence hair-on-fire pain]
-- **Iconic Product Verb & Anti-Crowd Silhouette:** [1 plain sentence on what the user DOES interactively — never a passive JSON/log viewer — and how it differs from the track's default dashboard trope]
-- **Crowd Clusters & Distance:** [Top 3 idea clusters from the `ideation-strategist` crowd simulation · 1 sentence on why ours is in none of them]
-- **Unfakeable Input:** [The real data, quoted user, domain-insider failure or upstream sponsor issue/PR no LLM-only team has; name the source · the 1 headline metric measured on data we did not author]
-- **`<60s` Fresh-Judge Onboarding Path:** [Exact path for a judge installing/opening on a blank workspace to reach a live verdict in <60s via forgiving inputs + 1-click sample template/sandbox]
-- **UI Direction & Jargon Ban (`design-specialist` Pass 1):** [Character (2–3 concrete words) · World & Host Surface (e.g., 340px embedded sidebar vs 1440px viewport) · 1 Bright Hero Element · 1 Hands-On Interactive Control · Plain-language UI labels (paper names tucked into `"Technical proof"` drawer + `README.md`)]
-- **`0:00–0:10` Visual / Opening Hook:** [Exact "Before -> After" proof shown immediately]
-- **`0:10–0:50` Happy Path:** [Primary action -> live progress/output -> verified result]
-- **`0:50–1:25` Depth & Evidence Proof:** [10s architecture flash + visible telemetry / artifact verification]
-- **`1:25–2:00` Resilience & Impact:** [Deterministic check / `"Recorded Run"` fallback proof + measurable metric delta]
+- **Target User & Pain Point:** Citizens, clinicians, compliance staff, and readers with motor, visual, or cognitive strain trying to read dense U.S. Federal Register proposed rules and technical web pages—without surrendering sensitive disability/kinematic telemetry to remote servers or trusting a black-box chatbot that hallucinates or alters legal wording.
+- **Iconic Product Verb & Anti-Crowd Silhouette:** Drag the live **Original / Adapted Split Curtain** and turn the **Comfort Dial** (or simply hesitate/scroll-thrash over a dense paragraph) to watch 3 independent Open Agentic Web origins physically re-typeset, indent, and gloss the live webpage in place—never a chatbot sidebar or passive JSON card dashboard.
+- **Crowd Clusters & Distance:** Across 191 live submissions + 20/20 blind crowd simulations, the field clustered into: (1) meta-OAW security/trust/manifest scanners & directories (33%), (2) legal/bill/flight/solar "Desk + Oracle" chat auditors (29%), (3) multi-origin procurement/shopping/travel meshes (27%), (4) drop-in agentify widgets & DAG studios, and (5) double-blind recruiting/healthcare Q&A. **Distance 5/5:** 0/191 build Spec §7 implicit-kinematics + Sequential Gallery living DOM mutation guarded by a deterministic SHA-256 Verbatim Text Lock.
+- **Unfakeable Input:** Live U.S. Federal Register open-comment proposed rules (`federalregister.gov/api/v1`, 200 live rules, e.g. SEC `2026-25756` & FAA `2026-25836`), live Wikipedia/Wiktionary REST APIs (`ACAO: *`), and cursor-friction kinematics modeled on *The Attentive Cursor Dataset*. Headline metric measured on real Federal Register rules we did not author: APCA Lc contrast gain, Fitts minimum hit-target px gain, clause nesting depth reduction, `0 bytes` biometric `sly_data` egress, and `100%` SHA-256 verbatim token preservation (`100%` rejection of tampered edits).
+- **`<60s` Fresh-Judge Onboarding Path:** Open live Origin 1 URL -> immediately renders real SEC proposed rule `2026-25756` in instant zero-key deterministic mode -> drag the **Original / Adapted** split curtain (`<300ms`) -> adjust the **Comfort Dial** or click **Reading Strain** preset -> approve the real cross-origin **Consent Card** for Origin 2 (`reflow-ergonomics`) & Origin 3 (`reflow-lexicon`) -> optionally click **Verify Text Lock** (proves tampered clause rejection) or expand **AI Model Settings** (`data-agent-check="key"`) to run MiniMax, Gemini, Otari, OpenAI, or OpenRouter live.
+- **UI Direction & Jargon Ban (`design-specialist` Pass 1):**
+  - **Product:** A living reading surface for dense public regulations and technical pages that reshapes its own layout, contrast, and clause hierarchy around your reading friction without leaking biometric signals or changing a single word.
+  - **Character:** `editorial, tactile, exact`
+  - **World & Host Surface:** Archival broadsheet / warm drafting paper (`#F9F7F2` paper, `#181A1F` ink, `#1D4ED8` drafting-cobalt accent, muted semantic verdicts `#15803D` / `#B45309` / `#B91C1C`, strict 4px spacing grid, sentence case, zero neon/dark-slop/gradients/pill-walls), tested at `390x844` mobile and `1440x900` desktop.
+  - **1 Bright Hero Moment:** Full-width draggable **Original / Adapted Split Curtain** over a real Federal Register proposed rule showing raw cramped prose on the left vs. indented clause tree + cited Wiktionary margin glosses on the right.
+  - **1 Hands-On Interactive Control:** Compact **Comfort Dial + 3×3 Preview Strip** with reversible **Undo Step** scrubber and a single compact status line (`Live` or `"Recorded Run"`).
+  - **User Vocabulary Map (zero CS jargon in primary UI):** Primary labels use `Original / Adapted`, `Comfort Dial`, `Reading Strain`, `Undo Step`, `Verbatim Text Lock`, `Private on device (0 bytes sent)`, and `Verify Text Lock`. Academic/spec terms (`SIGIR '16/'20`, `SIGGRAPH '20`, `APCA`, `Fitts's Law`, `SHA-256`, `MVP 0.3 sly_data`, `#284`, `#252`) live exclusively inside the collapsible `"Technical proof"` `<details>` drawer and `README.md`.
+- **`0:00–0:10` Visual / Opening Hook:** Open on live SEC proposed rule `2026-25756` (raw cramped wall of legal text). Drag the **Original / Adapted** curtain smoothly across the paragraph: indented clauses, generous measure, high-contrast type, and cited margin definitions snap into view on mute with zero chatbox.
+- **`0:10–0:50` Happy Path:** Click **Reading Strain** (or drag pointer rapidly/hesitate on text) -> local on-device kinematics trigger a live agent run -> real cross-origin Consent Card appears for Origin 2 (`reflow-ergonomics`) & Origin 3 (`reflow-lexicon`) -> user clicks **Allow** -> Comfort Dial + 3×3 Preview Strip evolves the reading surface live in 3 clicks while reversible `Undo Step` ticks upward.
+- **`0:50–1:25` Depth & Evidence Proof:** Flash 3-origin architecture briefly -> click **Verify Text Lock** to inject a 1-word tampered legal edit (`rescind` -> `expand`): the Verbatim Text Lock visibly rejects and blocks it (`fail closed`). Open **Technical proof** drawer showing `0 bytes` biometric `sly_data` sent outbound, live fail-closed `#284` refusal test, and cited source links.
+- **`1:25–2:00` Resilience & Impact:** Show offline/no-key `"Recorded Run"` continuity + live Federal Register document switching (SEC -> FAA -> Pharmacokinetics) + verified before/after legibility delta table backed by committed benchmark artifacts.
 
-## 3. Anti-Wrapper Technical Depth, Two-Tier Timeout & Cost Contract
-- **Research / Paper-to-Toy Provenance:** [1 core deterministic paper/mechanism + 1 signature visual/interactive lens (`1 + 1` cap) — never stack >2 paper names or expose CS jargon in primary user-facing UI]
-- **Mechanism 1:** [e.g., Multi-step tool loop / deterministic verifier / AST or schema check]
-- **Mechanism 2:** [e.g., Domain retrieval / structured scoring / containerized execution]
-- **Tier A — Interactive HTTP / UI (`web-live-url`):** `<300ms` quiet inline status or live stream while loading (never a permanent multi-pill bar), `10s` hard external timeout, and deterministic `seed/demo-data.json` fallback (`fallbackUsed: true`, visibly labeled `"Recorded Run"`).
-- **Tier B — Batch / CLI / Reasoning Pipelines (`cli` / `notebook` / `deck-video-repo`):** `180–300s` hard timeout, explicit token/reasoning budget per run, and spend cap tracked in `docs/AGENT-LOG.md`.
+## 3. Anti-Wrapper Technical Depth, Security Invariants, Two-Tier Timeout & Cost Contract
+- **Research / Paper-to-Toy Provenance (`1 + 1` Research Cap):**
+  1. **Core Deterministic Engine:** **Pointer-Kinematics Cognitive Friction Field + WCAG 3.0 APCA & Fitts's Law Solver** — Arapakis & Leiva, *ACM SIGIR 2016/2020* (pointer hesitation, directional flips, scroll-regression entropy), WCAG 3.0 APCA perceptual luminance contrast, and Fitts's Law hit-target sizing (`<220` LOC pure TypeScript in `lib/engines/`).
+  2. **Signature Interactive Lens:** **Sequential Gallery Preferential Bayesian Optimization** — Koyama, Sato & Goto, *ACM SIGGRAPH 2020 / 2017* (`Float64Array` Gaussian Process + Bradley-Terry pairwise preference model mapping an 8D typographic/layout phenotype vector onto a 1D Comfort Dial + 3×3 living preview strip, `<180` LOC pure TypeScript in `lib/engines/sequential-gallery.ts`).
+- **Mechanism 1 (Deterministic Security & Integrity Core — `<200` LOC, Rubric: Technological Implementation & Potential Impact):**
+  - **SHA-256 Verbatim Text Lock (`lib/engines/verbatim-guard.ts`):** Normalizes token sequences (stripping only whitespace/structural breaks) and verifies SHA-256 digest before any clause restructuring is rendered; rejects any added, dropped, or altered word/number/citation (`fail closed`).
+  - **DOM/CSS Whitelist & Reversible Ledger:** Mutations target only whitelisted CSS custom properties (`--rf-*`) and safe semantic React elements (zero `dangerouslySetInnerHTML`, zero XSS) with full undo/redo revision snapshots.
+  - **Fail-Closed Cross-Origin Consent (`#284` Fix):** Default consent gate returns exact literal `"decline"` on close, cancel, `Esc`, backdrop click, or any value other than explicit `"allow"`, preserving `data-d="decline"` button semantics.
+  - **Biometric `sly_data` Isolation & `<10s` Peer Breaker (`#252` Fix):** Private kinematics fields (`jitterPx`, `overshootRatio`, `scrollRegressions`, `zoomScale`, `preferredPolarity`) are deny-by-default across origins (`0 bytes` transmitted to peers or LLM); unresponsive peer bridges trip a deterministic `10000ms` timeout breaker and fall back cleanly.
+  - **Spec §4 BYOK Key Isolation (`P6`):** Keys remain in browser storage, are attached only to the user's selected router, and `/api/byok/[[path]]` forwards `Authorization` untouched to allowlisted upstream hosts (returning HTTP `401` on invalid keys, never substituting server credentials).
+- **Mechanism 2 (3-Origin Open Agentic Web Architecture — MVP Profile 0.3, Rubric: Technological Implementation & Quality of the Idea):**
+  - **Origin 1 (`reflow-host`):** Serves `reflow_host.network.json` with 2 internal agents (`surface_director` + `integrity_verifier`), 7 grounded `website_*` actions (6 reversible DOM/CSS/gloss actions + 1 `irreversible: true` `website_export_verified_brief` with explicit user confirmation card for Stage-1 `P4 page.asks`), `agent-manifest.json`, `links.json`, `bridge/action-bridge.html`, and Cloudflare Pages Functions (`/api/fedreg-body`, `/api/byok/[[path]]`).
+  - **Origin 2 (`reflow-ergonomics`):** Separate Cloudflare Pages HTTPS+CORS origin publishing `agent-manifest.json`, `ergonomics_peer.network.json`, `links.json`, `bridge/action-bridge.html`, `_headers` (`ACAO: *`) — computes APCA/Fitts targets and Sequential Gallery candidates from coarse anonymized layout goals (zero raw `sly_data`).
+  - **Origin 3 (`reflow-lexicon`):** Separate Cloudflare Pages HTTPS+CORS origin publishing `agent-manifest.json`, `lexicon_peer.network.json`, `links.json`, `bridge/action-bridge.html`, `_headers` (`ACAO: *`) — fetches live Wiktionary/Wikipedia REST definitions (`ACAO: *`), proposes clause breaks, and exposes a deterministic tampered-edit test hook for verifying Origin 1's Text Lock.
+- **Tier A — Interactive HTTP / UI (`web-live-url`):** `<300ms` quiet inline status (`Live` or `"Recorded Run"`) — never a permanent multi-pill bar — `10000ms` hard external timeout, and deterministic `seed/demo-data.json` fallback (`fallbackUsed: true`, visibly labeled `"Recorded Run"`).
+- **Tier B — Batch / Benchmark Scripts:** `node scripts/app/bench-metrics.mjs --check` runs offline over real fetched Federal Register rules in `<10s` with zero LLM cost.
+- **Product LLM Spend Cap:** Total `$5.00` USD (`MiniMax-M2.5` dev cap `$2.00`, `gemini-2.5-flash` demo/backup cap `$3.00`); logged per run in `docs/AGENT-LOG.md`.
 
 ## 4. Architecture, Contracts & Swarm Boundaries (Complete Lock Table)
-- **Tech Stack:** [Frontend / CLI / Notebook] + [Backend / Engine] + [DB/Storage] (`npm`/`pnpm`/`bun` · `python3`/`uv`)
-- **Deployment / Artifact Target:** [Hosted URL or Repo/Deck/Artifact output] — walking skeleton + provider ping by **CP1**.
-- **Contract files (frozen; changes require a `docs/HANDOFF.md` note):** [e.g., `backend/app/schemas.py`, `frontend/src/lib/contracts.ts`]
-- **Worker 1 (`backend/`, `api/`, `lib/`, `server/`, `app/api/`, backend + root manifests, `.env.example`):** Core API / engine -> `{ ..., latencyMs, fallbackUsed }`
-- **Worker 2 (`frontend/` incl. `frontend/package.json` + lockfile, `src/`, `components/`, `app/` except `app/api/`):** UI / `Demo Mode` / Visual Proof View
-- **Worker 3 (`seed/`, `tests/`, `scripts/app/`, `scripts/quickstart.sh`, extra non-gate `.github/workflows/*.yml`, `docs/assets/`, `README.md`):** Realistic domain fixtures, cross-cutting tests, product scripts, Quickstart/CI smoke, E2E / evidence checks, README draft
-- **Domain Artifact Dirs (assign owner explicitly if used):** [e.g., `exports/` -> Worker 1]
+- **Tech Stack:** TypeScript + Vite 6 + React 19 + Tailwind CSS v4 + Vitest + Cloudflare Pages & Pages Functions (`node v22`, `npm`)
+- **Deployment / Artifact Target:** 3 separate Cloudflare Pages HTTPS+CORS origins (`reflow-host`, `reflow-ergonomics`, `reflow-lexicon`) + GitHub public repo (Apache-2.0) — walking skeleton + provider ping by **CP1**.
+- **Contract files (frozen; changes require a `docs/HANDOFF.md` note):** `lib/contracts.ts`
+- **Worker 1 (`lib/`, `functions/`, `origins/`, `backend/`, `api/`, `server/`, `app/api/`, root `package.json`, `tsconfig.json`, `vitest.config.ts`, `.env.example`):** Core TypeScript contracts, deterministic engines (`apca`, `kinematics`, `sequential-gallery`, `verbatim-guard`, `clause-parser`), MVP 0.3 runtime + `#284`/`#252` guards, Cloudflare Pages Functions (`byok` passthrough proxy + `fedreg-body` sanitizer), and Origins 2 & 3 static bundles (`origins/ergonomics/`, `origins/lexicon/`).
+- **Worker 2 (`frontend/` incl. `frontend/package.json` + lockfile + `frontend/public/`, `src/`, `components/`):** Editorial paper React 19 UI, draggable Original/Adapted Split Curtain, Comfort Dial + 3×3 Preview Strip, reversible Undo Step scrubber, cross-origin Consent Card (`data-d="decline"`), collapsible `"Technical proof"` drawer, BYOK settings (`data-agent-check="key|key-save|input|send"`), and Origin 1 public OAW files (`frontend/public/{agent-manifest.json,reflow_host.network.json,links.json,_headers,bridge/action-bridge.html}`).
+- **Worker 3 (`seed/`, `tests/`, `scripts/app/`, `scripts/quickstart.sh`, non-gate `.github/workflows/*.yml`, `docs/assets/`, `docs/metrics.json`, `README.md`):** Real fetched `seed/demo-data.json` fixtures, offline Vitest smoke suite, `scripts/app/bench-metrics.mjs --check`, `scripts/app/verify-conformance.mjs`, `scripts/quickstart.sh`, host-verified screenshots, and README.
+- **Domain Artifact Dirs (assigned explicitly):** `functions/` -> Worker 1; `origins/` -> Worker 1; `docs/metrics.json` -> Worker 3.
 - **Unowned Kit Harness (any edit must pass `bash scripts/test-gate.sh`):** `scripts/verify.sh`, `scripts/guard-check.py`, `scripts/turn-snapshot.py`, `scripts/kickoff.sh`, `scripts/test-gate.sh`, `scripts/secret-patterns.txt`, `scripts/secret-prefixes.txt`, `scripts/env-parity-allowlist.txt`, `scripts/cleanup-for-submit.sh`, `.github/workflows/verify.yml`
-- **Seed stub:** `architect` writes 2–3 realistic records to `seed/demo-data.json` at CP0/CP1 so Worker 2 starts immediately.
-- **Secret patterns:** append any custom sponsor/model key regexes (POSIX ERE) to `scripts/secret-patterns.txt` and runtime prefixes to `scripts/secret-prefixes.txt`.
+- **Seed stub:** Real fetched records written to `seed/demo-data.json` at CP0 (`2026-25756`, `2026-25836`, `Pharmacokinetics`, plus real Wiktionary/Wikipedia glosses, 3 kinematics presets, and 1 negative tamper case).
+- **Secret patterns:** Appended Mozilla Otari key regex (`otk_v1_`) to `scripts/secret-patterns.txt`.
 
 ## 5. Explicit Non-Goals (Cut Before Building)
-- [ ] No custom auth/OAuth wall unless explicitly required by judging rules
-- [ ] No admin dashboards, billing pages, or extra workflows outside §2 Storyboard
+- [x] No custom auth/OAuth login wall
+- [x] No server database, user accounts, or persistent chat history
+- [x] No admin dashboards, billing pages, or meta-OAW trust-scanner/directory UI
+- [x] No synthetic fake documents or placeholder text (`seed/demo-data.json` holds verbatim public records)
+- [x] No permanent multi-pill status bars, dark neon gradients, or CS paper jargon in primary UI
