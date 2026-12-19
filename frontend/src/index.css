@@ -6,9 +6,14 @@
   --rf-ink: #181a1f;
   --rf-muted: #4b5262;
   --rf-border: #dfdbd2;
+  --rf-control-border: #78716c;
+  --rf-slider-track: #78716c;
+  --rf-focus-ring: #1d4ed8;
   --rf-accent: #1d4ed8;
   --rf-ok: #15803d;
+  --rf-ok-ink: #166534;
   --rf-warn: #b45309;
+  --rf-warn-ink: #92400e;
   --rf-err: #b91c1c;
 
   /* Dynamic agent-controlled reading tokens (whitelisted) */
@@ -74,8 +79,22 @@ input[type="range"].rf-slider {
   appearance: none;
   height: 6px;
   border-radius: 999px;
-  background: #d8d3c8;
-  outline: none;
+  background: var(--rf-slider-track);
+}
+
+input[type="range"].rf-slider:focus-visible {
+  outline: 2px solid var(--rf-focus-ring);
+  outline-offset: 4px;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--rf-focus-ring);
+  outline-offset: 2px;
 }
 
 input[type="range"].rf-slider::-webkit-slider-thumb {
