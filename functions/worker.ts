@@ -8,6 +8,7 @@
 
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
+  BYOK_ALLOWED_ORIGINS?: string;
 }
 
 const CORS_HEADERS: Record<string, string> = {
@@ -15,6 +16,55 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, Content-Type",
 };
+
+const BYOK_TRUSTED_ORIGINS = new Set<string>([
+  "https://reflow-host-a25.pages.dev",
+]);
+
+function isAllowedByokOrigin(origin: string, url: URL, env?: Env): boolean {
+  if (!origin || origin === "null") {
+    return false;
+  }
+  if (origin === url.origin || BYOK_TRUSTED_ORIGINS.has(origin)) {
+    return true;
+  }
+  const configured = env?.BYOK_ALLOWED_ORIGINS;
+  if (configured) {
+    for (const entry of configured.split(",")) {
+      const candidate = entry.trim();
+      if (candidate && candidate !== "null" && candidate === origin) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function buildByokCorsHeaders(origin: string | null): Record<string, string> {
+  if (!origin) {
+    return { Vary: "Origin" };
+  }
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    Vary: "Origin",
+  };
+}
+
+function byokJsonResponse(
+  body: unknown,
+  status: number,
+  corsHeaders: Record<string, string>
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      ...corsHeaders,
+    },
+  });
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -57,16 +107,29 @@ function extractCitations(text: string): string[] {
   return [...new Set(matches.map((s) => s.replace(/[.,;:\s]+$/, "")))].slice(0, 6);
 }
 
-async function handleByokProxy(request: Request, url: URL): Promise<Response> {
+async function handleByokProxy(request: Request, url: URL, env?: Env): Promise<Response> {
+  const rawOrigin = request.headers.get("Origin");
+  const origin = rawOrigin !== null ? rawOrigin.trim() : null;
+  if (origin !== null && !isAllowedByokOrigin(origin, url, env)) {
+    return byokJsonResponse(
+      { error: "Forbidden origin for BYOK proxy." },
+      403,
+      { Vary: "Origin" }
+    );
+  }
+
+  const byokCorsHeaders = buildByokCorsHeaders(origin);
+
   if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
+    return new Response(null, { status: 204, headers: byokCorsHeaders });
   }
 
   const auth = request.headers.get("Authorization")?.trim();
   if (!auth) {
-    return jsonResponse(
+    return byokJsonResponse(
       { error: "Missing Authorization header. This Spec §4 proxy never supplies a server key." },
-      401
+      401,
+      byokCorsHeaders
     );
   }
 
@@ -79,13 +142,13 @@ async function handleByokProxy(request: Request, url: URL): Promise<Response> {
     upstreamBase = "https://generativelanguage.googleapis.com/";
     subPath = url.pathname.slice("/api/byok/gemini/".length);
   } else {
-    return jsonResponse({ error: "Unknown BYOK proxy provider route." }, 404);
+    return byokJsonResponse({ error: "Unknown BYOK proxy provider route." }, 404, byokCorsHeaders);
   }
 
   // Only allow safe LLM inference subpaths.
   const allowedSubPath = /^(v1|v1beta\/openai)\/(chat\/completions|models)$/.test(subPath);
   if (!allowedSubPath) {
-    return jsonResponse({ error: `Disallowed proxy path: ${subPath}` }, 403);
+    return byokJsonResponse({ error: `Disallowed proxy path: ${subPath}` }, 403, byokCorsHeaders);
   }
 
   const targetUrl = upstreamBase + subPath + url.search;
@@ -107,11 +170,15 @@ async function handleByokProxy(request: Request, url: URL): Promise<Response> {
       status: upstreamRes.status,
       headers: {
         "Content-Type": upstreamRes.headers.get("Content-Type") ?? "application/json",
-        ...CORS_HEADERS,
+        ...byokCorsHeaders,
       },
     });
   } catch (err) {
-    return jsonResponse({ error: `Upstream timeout or error: ${String(err)}` }, 504);
+    return byokJsonResponse(
+      { error: `Upstream timeout or error: ${String(err)}` },
+      504,
+      byokCorsHeaders
+    );
   } finally {
     clearTimeout(timer);
   }
@@ -178,7 +245,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/byok/")) {
-      return handleByokProxy(request, url);
+      return handleByokProxy(request, url, env);
     }
     if (url.pathname === "/api/fedreg-body") {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });

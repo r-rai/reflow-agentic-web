@@ -10,7 +10,7 @@
     "dev:local": "node scripts/app/dev-local.mjs",
     "typecheck": "tsc --noEmit",
     "build": "vite build --config vite.config.ts && node scripts/app/build-worker.mjs",
-    "test:smoke": "vitest run tests/smoke.test.ts"
+    "test:smoke": "vitest run"
   },
   "dependencies": {
     "react": "^19.0.0",
