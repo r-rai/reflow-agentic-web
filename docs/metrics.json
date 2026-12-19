@@ -1,0 +1,24 @@
+{
+  "version": "1.0.0",
+  "seedVersion": "1.0.0",
+  "documentsEvaluated": 3,
+  "paragraphsEvaluated": 10,
+  "verbatimPassRatePct": 100,
+  "tamperRejected": true,
+  "biometricBytesLeaked": 0,
+  "contrastApcaLc": {
+    "rawOriginal": 85.8,
+    "adaptedLight": 99.5,
+    "adaptedHighContrast": 101.9
+  },
+  "fittsTarget": {
+    "rawMinHeightPx": 18,
+    "adaptedSteadyHandPx": 58,
+    "rawIdBits": 3.84,
+    "adaptedIdBits": 2.36
+  },
+  "avgWordsPerBlock": {
+    "rawSentence": 28.9,
+    "adaptedClause": 24.7
+  }
+}

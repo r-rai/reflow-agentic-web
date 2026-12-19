@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reflow Lexicon Peer — Open Agentic Web</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; background: #F9F7F2; color: #181A1F; margin: 0; padding: 32px 20px; line-height: 1.5; }
+      main { max-width: 720px; margin: 0 auto; }
+      h1 { font-family: Georgia, serif; font-size: 28px; margin: 0 0 8px; }
+      .meta { color: #4B5262; font-size: 14px; margin-bottom: 24px; }
+      .card { background: #fff; border: 1px solid #DFDBD2; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+      label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+      input, textarea { width: 100%; box-sizing: border-box; border: 1px solid #C9C3B6; border-radius: 8px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+      button { background: #1D4ED8; color: #fff; border: none; border-radius: 8px; padding: 10px 16px; font-size: 14px; font-weight: 500; cursor: pointer; }
+      .row { display: flex; gap: 10px; align-items: center; }
+      .status { font-size: 13px; color: #15803D; margin-top: 8px; }
+      pre { background: #F4F1EA; border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 12px; white-space: pre-wrap; }
+      a { color: #1D4ED8; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Reflow Lexicon Peer</h1>
+      <p class="meta">Independent origin · MVP Profile 0.3 · Live Wiktionary definitions &amp; verbatim clause boundaries (zero biometric telemetry).</p>
+      <div class="card">
+        <p style="margin-top:0">Manifest: <a href="./agent-manifest.json">agent-manifest.json</a> · Network: <a href="./lexicon_peer.network.json">lexicon_peer.network.json</a></p>
+        <p style="margin-bottom:0">Host application: <a href="https://reflow-host.pages.dev">reflow-host.pages.dev</a></p>
+      </div>
+      <div class="card">
+        <label for="api-key">AI provider key (BYOK, stays in your browser)</label>
+        <div class="row">
+          <input id="api-key" type="password" placeholder="Paste Otari / OpenRouter / OpenAI key" data-agent-check="key" />
+          <button id="save-key" type="button" data-agent-check="key-save" style="white-space:nowrap;margin-bottom:12px">Save key</button>
+        </div>
+        <label for="prompt">Ask lexicon_specialist</label>
+        <textarea id="prompt" rows="2" placeholder="Look up the Wiktionary definition for rescind." data-agent-check="input"></textarea>
+        <button id="send-btn" type="button" data-agent-check="send">Send</button>
+        <div class="ns-action-status status" id="status">Ready · Live Wiktionary REST (CORS enabled)</div>
+        <pre id="output" aria-live="polite">No run yet.</pre>
+      </div>
+    </main>
+    <script>
+      const KEY_STORAGE = "reflow_lexicon_byok";
+      const keyInput = document.getElementById("api-key");
+      const statusEl = document.getElementById("status");
+      const outEl = document.getElementById("output");
+      keyInput.value = localStorage.getItem(KEY_STORAGE) || "";
+      document.getElementById("save-key").addEventListener("click", () => {
+        localStorage.setItem(KEY_STORAGE, keyInput.value.trim());
+        statusEl.textContent = "Key saved locally in this browser.";
+      });
+      async function lookupTerm(term) {
+        try {
+          const res = await fetch("https://en.wiktionary.org/api/rest_v1/page/definition/" + encodeURIComponent(term.toLowerCase()));
+          const data = await res.json();
+          const def = (data.en?.[0]?.definitions?.[0]?.definition || "").replace(/<[^>]+>/g, "").trim();
+          return { term, definition: def || "No definition found.", sourceUrl: "https://en.wiktionary.org/wiki/" + encodeURIComponent(term) };
+        } catch (err) {
+          return { term, error: String(err) };
+        }
+      }
+      async function runTurn() {
+        const msg = document.getElementById("prompt").value.trim();
+        if (!msg) return;
+        const key = (keyInput.value || localStorage.getItem(KEY_STORAGE) || "").trim();
+        if (!key) {
+          const word = (msg.match(/\b([a-zA-Z]{5,})\b(?=\.?$)/)?.[1]) || "rescind";
+          const res = await lookupTerm(word);
+          outEl.textContent = JSON.stringify({ fallbackUsed: true, result: res }, null, 2);
+          statusEl.textContent = "Recorded Run (no key supplied)";
+          return;
+        }
+        statusEl.textContent = "Running lexicon_specialist...";
+        const base = key.startsWith("sk-or-") ? "https://openrouter.ai/api/v1" : key.startsWith("sk-") ? "https://api.openai.com/v1" : "https://api.otari.ai/api/v1";
+        const model = key.startsWith("sk-or-") ? "google/gemma-4-31b-it:free" : key.startsWith("sk-") ? "gpt-4.1-mini" : "alibaba/qwen3.8-flash";
+        const tools = [{
+          type: "function",
+          function: {
+            name: "website_lookup_wiktionary_term",
+            description: "Look up a concise Wiktionary definition for a technical or legal term.",
+            parameters: { type: "object", properties: { term: { type: "string" } }, required: ["term"] }
+          }
+        }];
+        try {
+          const messages = [
+            { role: "system", content: "You are lexicon_specialist. Use website_lookup_wiktionary_term to look up definitions." },
+            { role: "user", content: msg }
+          ];
+          const res = await fetch(base + "/chat/completions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+            body: JSON.stringify({ model, messages, tools, tool_choice: "auto" })
+          });
+          const data = await res.json();
+          const m = data.choices?.[0]?.message;
+          if (m?.tool_calls?.length) {
+            const tc = m.tool_calls[0];
+            const args = JSON.parse(tc.function.arguments || "{}");
+            const found = await lookupTerm(args.term || "rescind");
+            messages.push(m, { role: "tool", tool_call_id: tc.id, content: JSON.stringify({ status: "succeeded", result: found }) });
+            const res2 = await fetch(base + "/chat/completions", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+              body: JSON.stringify({ model, messages })
+            });
+            const data2 = await res2.json();
+            outEl.textContent = data2.choices?.[0]?.message?.content || JSON.stringify(found, null, 2);
+          } else {
+            outEl.textContent = m?.content || JSON.stringify(data, null, 2);
+          }
+          statusEl.textContent = "Live";
+        } catch (err) {
+          outEl.textContent = "Error from tool: " + String(err);
+          statusEl.textContent = "Error";
+        }
+      }
+      document.getElementById("send-btn").addEventListener("click", runTurn);
+      document.getElementById("prompt").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); runTurn(); }
+      });
+    </script>
+  </body>
+</html>

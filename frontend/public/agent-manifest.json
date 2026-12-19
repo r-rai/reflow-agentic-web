@@ -1,0 +1,64 @@
+{
+  "brand": "Reflow",
+  "networks": [
+    {
+      "name": "reflow_host",
+      "front_man": "surface_director",
+      "hocon": "./reflow_host.network.json",
+      "description": "Spec §7 self-redesigning reading surface for dense Federal Register rules and technical references. Reshapes layout, contrast, and verbatim clause structure around on-device reading strain with zero biometric egress.",
+      "tags": ["open-agentic-web", "spec-7", "accessibility", "verbatim-lock"],
+      "sample_queries": [
+        "Inspect current reading metrics and contrast.",
+        "Switch to high-contrast mode and turn on clause breakdown.",
+        "Export a verified markdown brief of this document."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://reflow-ergonomics.pages.dev",
+    "https://reflow-lexicon.pages.dev"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Contacts only reflow-ergonomics and reflow-lexicon after explicit user consent. Private biometric sly_data stays strictly on device."
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "reflow_host",
+        "front_man": "surface_director",
+        "aliases": ["reflow_host", "surface_director"],
+        "url": "reflow_host"
+      }
+    ],
+    "imports": [],
+    "link_updates": { "mode": "browser-local" }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "agentTools": [
+      "inspect_dom_metrics",
+      "set_typography_tokens",
+      "restructure_block",
+      "expand_hit_targets",
+      "mount_margin_gloss",
+      "rollback_revision",
+      "export_verified_brief"
+    ]
+  }
+}

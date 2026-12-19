@@ -1,0 +1,57 @@
+{
+  "brand": "Reflow Lexicon Peer",
+  "networks": [
+    {
+      "name": "lexicon_peer",
+      "front_man": "lexicon_specialist",
+      "hocon": "./lexicon_peer.network.json",
+      "description": "Resolves live Wiktionary/Wikipedia definitions and proposes verbatim legal clause breakdowns for dense public documents — zero biometric telemetry received.",
+      "tags": ["open-agentic-web", "lexicon", "plain-language"],
+      "sample_queries": [
+        "Look up the Wiktionary definition for rescind.",
+        "Split this Federal Register paragraph into indented clauses without changing any word."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://reflow-host.pages.dev"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Accepts public term and clause requests from reflow-host only. Never receives raw biometric sly_data."
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "lexicon_peer",
+        "front_man": "lexicon_specialist",
+        "aliases": ["lexicon_peer", "lexicon_specialist"],
+        "url": "lexicon_peer"
+      }
+    ],
+    "imports": [],
+    "link_updates": { "mode": "browser-local" }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "agentTools": [
+      "lookup_wiktionary_term",
+      "split_legal_clauses"
+    ]
+  }
+}

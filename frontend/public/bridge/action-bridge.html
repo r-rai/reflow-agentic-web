@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reflow Host Action Bridge</title>
+  </head>
+  <body>
+    <script>
+      window.addEventListener("message", (event) => {
+        if (event.origin !== window.location.origin) return;
+        const msg = event.data || {};
+        if (msg.type === "reflow:ping") {
+          event.source?.postMessage(
+            { type: "reflow:pong", requestId: msg.requestId, ok: true },
+            event.origin
+          );
+        }
+      });
+    </script>
+  </body>
+</html>

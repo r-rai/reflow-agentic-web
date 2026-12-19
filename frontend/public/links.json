@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "networks": {
+    "reflow_host": {
+      "ergonomics_peer": "https://reflow-ergonomics.pages.dev/ergonomics_peer",
+      "lexicon_peer": "https://reflow-lexicon.pages.dev/lexicon_peer"
+    }
+  }
+}

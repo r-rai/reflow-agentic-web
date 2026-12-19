@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reflow Lexicon Action Bridge</title>
+  </head>
+  <body>
+    <script>
+      const ALLOWED = new Set(["https://reflow-host.pages.dev"]);
+      window.addEventListener("message", async (event) => {
+        if (!ALLOWED.has(event.origin)) return;
+        const msg = event.data || {};
+        if (msg.type === "reflow:lookup_wiktionary_term" && typeof msg.term === "string") {
+          try {
+            const res = await fetch("https://en.wiktionary.org/api/rest_v1/page/definition/" + encodeURIComponent(msg.term.toLowerCase()));
+            const data = await res.json();
+            const def = (data.en?.[0]?.definitions?.[0]?.definition || "").replace(/<[^>]+>/g, "").trim();
+            event.source?.postMessage(
+              { type: "reflow:bridge_result", requestId: msg.requestId, ok: Boolean(def), result: { term: msg.term, definition: def } },
+              event.origin
+            );
+          } catch (err) {
+            event.source?.postMessage(
+              { type: "reflow:bridge_result", requestId: msg.requestId, ok: false, error: String(err) },
+              event.origin
+            );
+          }
+        }
+      });
+    </script>
+  </body>
+</html>

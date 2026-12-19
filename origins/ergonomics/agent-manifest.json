@@ -1,0 +1,57 @@
+{
+  "brand": "Reflow Ergonomics Peer",
+  "networks": [
+    {
+      "name": "ergonomics_peer",
+      "front_man": "ergonomics_specialist",
+      "hocon": "./ergonomics_peer.network.json",
+      "description": "Computes perceptual contrast (APCA) palettes, Fitts hit-target sizes, and Sequential Gallery layout candidates from anonymized reading strain bands — zero raw biometric telemetry.",
+      "tags": ["open-agentic-web", "accessibility", "ergonomics"],
+      "sample_queries": [
+        "Compute a high-contrast palette for an elevated strain band.",
+        "Propose 9 comfortable reading layout presets."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://reflow-host.pages.dev"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Accepts anonymized layout goal calls from reflow-host only. Never receives raw biometric sly_data."
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "ergonomics_peer",
+        "front_man": "ergonomics_specialist",
+        "aliases": ["ergonomics_peer", "ergonomics_specialist"],
+        "url": "ergonomics_peer"
+      }
+    ],
+    "imports": [],
+    "link_updates": { "mode": "browser-local" }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "agentTools": [
+      "compute_apca_palette",
+      "propose_gallery_candidates"
+    ]
+  }
+}

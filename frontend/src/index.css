@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+:root {
+  --rf-paper: #f9f7f2;
+  --rf-surface: #ffffff;
+  --rf-ink: #181a1f;
+  --rf-muted: #4b5262;
+  --rf-border: #dfdbd2;
+  --rf-accent: #1d4ed8;
+  --rf-ok: #15803d;
+  --rf-warn: #b45309;
+  --rf-err: #b91c1c;
+
+  /* Dynamic agent-controlled reading tokens (whitelisted) */
+  --rf-bg: #f9f7f2;
+  --rf-fg: #181a1f;
+  --rf-fg-muted: #4b5262;
+  --rf-card-border: #dfdbd2;
+  --rf-measure: 62ch;
+  --rf-leading: 1.7;
+  --rf-font-size: 17px;
+  --rf-para-gap: 1.25em;
+  --rf-tracking: 0.01em;
+  --rf-indent: 20px;
+  --rf-target-min: 44px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--rf-paper);
+  color: var(--rf-ink);
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.rf-serif {
+  font-family: Georgia, "Source Serif 4", Cambria, "Times New Roman", serif;
+}
+
+.rf-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.rf-adapted-prose {
+  background: var(--rf-bg);
+  color: var(--rf-fg);
+  font-size: var(--rf-font-size);
+  line-height: var(--rf-leading);
+  letter-spacing: var(--rf-tracking);
+}
+
+.rf-adapted-measure {
+  max-width: var(--rf-measure);
+}
+
+.rf-original-prose {
+  background: #f2efe9;
+  color: #3f3d38;
+  font-size: 12px;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+}
+
+/* Custom quiet range slider */
+input[type="range"].rf-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: #d8d3c8;
+  outline: none;
+}
+
+input[type="range"].rf-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #1d4ed8;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+input[type="range"].rf-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #1d4ed8;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
