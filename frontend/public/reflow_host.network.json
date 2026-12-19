@@ -23,7 +23,10 @@
         "parameters": {
           "type": "object",
           "properties": {
-            "request": { "type": "string", "description": "The reading adaptation request in plain language." }
+            "request": {
+              "type": "string",
+              "description": "The reading adaptation request in plain language."
+            }
           },
           "required": ["request"]
         }
@@ -55,9 +58,7 @@
         }
       },
       "instructions": "Inspect DOM and integrity metrics via website_inspect_dom_metrics and report plainly whether the verbatim text lock holds.",
-      "tools": [
-        "website_inspect_dom_metrics"
-      ]
+      "tools": ["website_inspect_dom_metrics"]
     },
     { "name": "website_inspect_dom_metrics", "toolbox": "website_inspect_dom_metrics" },
     { "name": "website_set_typography_tokens", "toolbox": "website_set_typography_tokens" },

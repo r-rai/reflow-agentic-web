@@ -2,10 +2,11 @@
 //   - Host (Vite + dev API proxy): http://127.0.0.1:5173
 //   - Ergonomics peer (static):    http://127.0.0.1:5174
 //   - Lexicon peer (static):       http://127.0.0.1:5175
-import http from "node:http";
-import fs from "node:fs";
-import path from "node:path";
+
 import { spawn } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -39,7 +40,11 @@ function startStaticOrigin(name, dir, port) {
     if (relPath === "/" || relPath === "") relPath = "/index.html";
     const resolved = path.resolve(absDir, "." + relPath);
 
-    if (!resolved.startsWith(absDir) || !fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
+    if (
+      !resolved.startsWith(absDir) ||
+      !fs.existsSync(resolved) ||
+      fs.statSync(resolved).isDirectory()
+    ) {
       res.statusCode = 404;
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.end(JSON.stringify({ error: `Not found on ${name}: ${relPath}` }));

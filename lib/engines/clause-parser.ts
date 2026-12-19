@@ -18,8 +18,7 @@ function splitBySentences(text: string): string[] {
   const parts: string[] = [];
   let start = 0;
   const re = /(?<=[.!?])\s+(?=[A-Z"“])/g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(text)) !== null) {
+  for (let match = re.exec(text); match !== null; match = re.exec(text)) {
     const seg = text.slice(start, match.index).trim();
     // Avoid splitting common abbreviations like "U.S.C." or "No." or "Inc."
     if (/(?:U\.S\.C|CFR|Inc|Ltd|Dr|Mr|Ms|No|Sec|Vol|e\.g|i\.e)\.$/i.test(seg)) {
@@ -54,8 +53,7 @@ function splitLongSentence(sentence: string, baseIdx: number): ClauseNode[] {
       }
       re.lastIndex = 0;
       const matches: number[] = [];
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(seg.text)) !== null) {
+      for (let m = re.exec(seg.text); m !== null; m = re.exec(seg.text)) {
         if (m.index >= 40 && seg.text.length - m.index >= 35) {
           matches.push(m.index + m[0].length);
         }
@@ -108,7 +106,7 @@ export function averageClauseWords(nodes: ClauseNode[]): number {
   if (nodes.length === 0) return 0;
   const totalWords = nodes.reduce(
     (sum, n) => sum + n.text.trim().split(/\s+/).filter(Boolean).length,
-    0
+    0,
   );
   return Math.round((totalWords / nodes.length) * 10) / 10;
 }

@@ -1,9 +1,14 @@
-import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import seedRaw from "../seed/demo-data.json";
+import { describe, expect, it } from "vitest";
 import type { SeedDataset } from "../lib/contracts";
-import { calcAPCA, calcFittsID, resolveClampedPalette, solveMinTargetPx } from "../lib/engines/apca";
+import {
+  calcAPCA,
+  calcFittsID,
+  resolveClampedPalette,
+  solveMinTargetPx,
+} from "../lib/engines/apca";
+import { splitIntoClauses } from "../lib/engines/clause-parser";
 import {
   auditSlyDataBoundary,
   computeFrictionScore,
@@ -15,11 +20,11 @@ import {
   projectComfortDial,
   recordPreference,
 } from "../lib/engines/sequential-gallery";
-import { splitIntoClauses } from "../lib/engines/clause-parser";
 import { sha256Hex, verifyClausePreservation } from "../lib/engines/verbatim-guard";
+import { PROVIDER_PRESETS, stripReasoningTags } from "../lib/runtime/agent-loop";
 import { resolveConsentDecision } from "../lib/runtime/consent";
 import { loadPeerNetwork } from "../lib/runtime/peer-loader";
-import { PROVIDER_PRESETS, stripReasoningTags } from "../lib/runtime/agent-loop";
+import seedRaw from "../seed/demo-data.json";
 
 const seed = seedRaw as SeedDataset;
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -89,7 +94,7 @@ describe("Reflow offline smoke suite", () => {
   it("preserves 100% SHA-256 verbatim tokens on all real seed paragraphs", () => {
     // Known FIPS 180-4 SHA-256 test vector
     expect(sha256Hex("abc")).toBe(
-      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
     );
 
     for (const doc of seed.documents) {
@@ -156,7 +161,7 @@ describe("Reflow offline smoke suite", () => {
 
   it("strips reasoning <think> tags and configures gemini-3.1-flash-lite preset", () => {
     expect(stripReasoningTags("<think>internal plan</think>\nAdapted layout.")).toBe(
-      "Adapted layout."
+      "Adapted layout.",
     );
     const gemini = PROVIDER_PRESETS.find((p) => p.id === "gemini");
     expect(gemini?.defaultModel).toBe("gemini-3.1-flash-lite");

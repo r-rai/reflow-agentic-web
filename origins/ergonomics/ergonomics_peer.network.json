@@ -44,9 +44,7 @@
         }
       },
       "instructions": "Check that body contrast meets |Lc| >= 75 and muted labels meet |Lc| >= 60 using website_compute_apca_palette. Never guess contrast ratios.",
-      "tools": [
-        "website_compute_apca_palette"
-      ]
+      "tools": ["website_compute_apca_palette"]
     },
     {
       "name": "website_compute_apca_palette",

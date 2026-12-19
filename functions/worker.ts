@@ -27,12 +27,13 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function stripHtmlParagraphs(rawHtml: string): string[] {
-  const withoutScripts = rawHtml
-    .replace(/<(script|style|sup|nav|footer|header)[^>]*>[\s\S]*?<\/\1>/gi, " ");
+  const withoutScripts = rawHtml.replace(
+    /<(script|style|sup|nav|footer|header)[^>]*>[\s\S]*?<\/\1>/gi,
+    " ",
+  );
   const paras: string[] = [];
   const re = /<p[^>]*>([\s\S]*?)<\/p>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(withoutScripts)) !== null) {
+  for (let m = re.exec(withoutScripts); m !== null; m = re.exec(withoutScripts)) {
     const clean = m[1]
       .replace(/<[^>]+>/g, " ")
       .replace(/&nbsp;/gi, " ")
@@ -66,7 +67,7 @@ async function handleByokProxy(request: Request, url: URL): Promise<Response> {
   if (!auth) {
     return jsonResponse(
       { error: "Missing Authorization header. This Spec §4 proxy never supplies a server key." },
-      401
+      401,
     );
   }
 
@@ -98,7 +99,8 @@ async function handleByokProxy(request: Request, url: URL): Promise<Response> {
         Authorization: auth,
         "Content-Type": request.headers.get("Content-Type") ?? "application/json",
       },
-      body: request.method === "GET" || request.method === "HEAD" ? undefined : await request.text(),
+      body:
+        request.method === "GET" || request.method === "HEAD" ? undefined : await request.text(),
       signal: ctrl.signal,
     });
 
@@ -128,10 +130,13 @@ async function handleFedRegBody(url: URL): Promise<Response> {
   try {
     const metaRes = await fetch(
       `https://www.federalregister.gov/api/v1/documents/${encodeURIComponent(docNum)}.json`,
-      { signal: ctrl.signal }
+      { signal: ctrl.signal },
     );
     if (!metaRes.ok) {
-      return jsonResponse({ error: `Federal Register metadata HTTP ${metaRes.status}` }, metaRes.status);
+      return jsonResponse(
+        { error: `Federal Register metadata HTTP ${metaRes.status}` },
+        metaRes.status,
+      );
     }
     const meta = (await metaRes.json()) as {
       document_number: string;
@@ -181,7 +186,8 @@ export default {
       return handleByokProxy(request, url);
     }
     if (url.pathname === "/api/fedreg-body") {
-      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+      if (request.method === "OPTIONS")
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
       return handleFedRegBody(url);
     }
     if (url.pathname === "/api/health") {

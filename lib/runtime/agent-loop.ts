@@ -64,7 +64,8 @@ export function stripReasoningTags(text: string): string {
 export const REFLOW_SITE_ACTIONS: SiteActionDef[] = [
   {
     name: "website_inspect_dom_metrics",
-    description: "Read current layout measure, APCA contrast Lc, Fitts min hit target, and clause count.",
+    description:
+      "Read current layout measure, APCA contrast Lc, Fitts min hit target, and clause count.",
     effect: "read",
     parameters: { type: "object", properties: {} },
   },
@@ -132,7 +133,10 @@ export const REFLOW_SITE_ACTIONS: SiteActionDef[] = [
   },
 ];
 
-export function detectPresetFromKey(apiKey: string, selectedPresetId: ProviderPreset["id"]): ProviderPreset {
+export function detectPresetFromKey(
+  apiKey: string,
+  selectedPresetId: ProviderPreset["id"],
+): ProviderPreset {
   const trimmed = apiKey.trim();
   if (trimmed.startsWith("otk_v1_")) {
     return PROVIDER_PRESETS.find((p) => p.id === "otari")!;
@@ -162,7 +166,10 @@ export interface AgentLoopParams {
   documentSummary: string;
   ergonomicsOrigin: string;
   lexiconOrigin: string;
-  executeAction: (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; result: unknown }>;
+  executeAction: (
+    name: string,
+    args: Record<string, unknown>,
+  ) => Promise<{ ok: boolean; result: unknown }>;
   requestConsent: (title: string, origin: string, detail: string) => Promise<ConsentDecision>;
   onStatus?: (statusText: string) => void;
   timeoutMs?: number;
@@ -320,7 +327,8 @@ export async function runAgentTurn(params: AgentLoopParams): Promise<AgentRunRes
 
     const tCalls = msg.tool_calls ?? [];
     if (tCalls.length === 0) {
-      finalReply = stripReasoningTags(msg.content ?? "") || "Completed requested reading adjustment.";
+      finalReply =
+        stripReasoningTags(msg.content ?? "") || "Completed requested reading adjustment.";
       break;
     }
 
@@ -349,19 +357,27 @@ export async function runAgentTurn(params: AgentLoopParams): Promise<AgentRunRes
           await params.requestConsent(
             `Confirm ${tc.function.name} (asks you first)`,
             window.location.origin,
-            `Arguments: ${JSON.stringify(args)}`
-          )
+            `Arguments: ${JSON.stringify(args)}`,
+          ),
         );
         if (decision !== "allow") {
           const declined = "The user declined this irreversible action. Nothing was exported.";
-          toolCallsLog.push({ name: tc.function.name, args, outcome: "declined", detail: declined });
+          toolCallsLog.push({
+            name: tc.function.name,
+            args,
+            outcome: "declined",
+            detail: declined,
+          });
           messages.push({ role: "tool", tool_call_id: tc.id, content: declined });
           continue;
         }
       }
 
       // Cross-origin peer consent gate (#284 fail-closed)
-      if (tc.function.name === "peer_reflow_ergonomics" || tc.function.name === "peer_reflow_lexicon") {
+      if (
+        tc.function.name === "peer_reflow_ergonomics" ||
+        tc.function.name === "peer_reflow_lexicon"
+      ) {
         const peerOrigin =
           tc.function.name === "peer_reflow_ergonomics"
             ? params.ergonomicsOrigin
@@ -371,12 +387,17 @@ export async function runAgentTurn(params: AgentLoopParams): Promise<AgentRunRes
           await params.requestConsent(
             `Connect to peer ${peerOrigin}`,
             peerOrigin,
-            String(args.request ?? "").slice(0, 140)
-          )
+            String(args.request ?? "").slice(0, 140),
+          ),
         );
         if (decision !== "allow") {
           const declined = `The user declined contacting ${peerOrigin}.`;
-          toolCallsLog.push({ name: tc.function.name, args, outcome: "declined", detail: declined });
+          toolCallsLog.push({
+            name: tc.function.name,
+            args,
+            outcome: "declined",
+            detail: declined,
+          });
           messages.push({ role: "tool", tool_call_id: tc.id, content: declined });
           continue;
         }

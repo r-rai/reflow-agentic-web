@@ -85,9 +85,7 @@ export function sha256Hex(input: string): string {
     h7 = (h7 + h) >>> 0;
   }
 
-  return [h0, h1, h2, h3, h4, h5, h6, h7]
-    .map((v) => v.toString(16).padStart(8, "0"))
-    .join("");
+  return [h0, h1, h2, h3, h4, h5, h6, h7].map((v) => v.toString(16).padStart(8, "0")).join("");
 }
 
 /**
@@ -108,7 +106,7 @@ export function normalizeTokens(text: string): string[] {
  */
 export function verifyClausePreservation(
   originalText: string,
-  candidateClausesOrText: ClauseNode[] | string
+  candidateClausesOrText: ClauseNode[] | string,
 ): VerbatimVerification {
   const originalTokens = normalizeTokens(originalText);
   const candidateJoined =
