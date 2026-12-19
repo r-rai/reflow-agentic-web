@@ -30,21 +30,16 @@ function hexToRgb(hex: string): [number, number, number] {
 
 function rgbToHex(r: number, g: number, b: number): string {
   const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
-  return (
-    "#" +
-    [clamp(r), clamp(g), clamp(b)]
-      .map((v) => v.toString(16).padStart(2, "0"))
-      .join("")
-  );
+  return "#" + [clamp(r), clamp(g), clamp(b)].map((v) => v.toString(16).padStart(2, "0")).join("");
 }
 
 export function sRGBtoY(hex: string): number {
   const [r, g, b] = hexToRgb(hex);
   const Y =
-    0.2126729 * Math.pow(r / 255, sRGBtrc) +
-    0.7151522 * Math.pow(g / 255, sRGBtrc) +
-    0.072175 * Math.pow(b / 255, sRGBtrc);
-  return Y > blkThrs ? Y : Y + Math.pow(blkThrs - Y, blkClmp);
+    0.2126729 * (r / 255) ** sRGBtrc +
+    0.7151522 * (g / 255) ** sRGBtrc +
+    0.072175 * (b / 255) ** sRGBtrc;
+  return Y > blkThrs ? Y : Y + (blkThrs - Y) ** blkClmp;
 }
 
 /**
@@ -57,10 +52,10 @@ export function calcAPCA(textHex: string, bgHex: string): number {
 
   let outputContrast = 0;
   if (bgY > txtY) {
-    const SAPC = (Math.pow(bgY, normBG) - Math.pow(txtY, normTXT)) * scaleBoW;
+    const SAPC = (bgY ** normBG - txtY ** normTXT) * scaleBoW;
     outputContrast = SAPC < loClip ? 0 : SAPC - loBoWoffset;
   } else {
-    const SAPC = (Math.pow(bgY, revBG) - Math.pow(txtY, revTXT)) * scaleWoB;
+    const SAPC = (bgY ** revBG - txtY ** revTXT) * scaleWoB;
     outputContrast = SAPC > -loClip ? 0 : SAPC + loWoBoffset;
   }
   return Math.round(outputContrast * 1000) / 10;
@@ -139,21 +134,14 @@ function lerpHex(hexA: string, hexB: string, t: number): string {
   const c = Math.max(0, Math.min(1, t));
   const a = hexToRgb(hexA);
   const b = hexToRgb(hexB);
-  return rgbToHex(
-    a[0] + (b[0] - a[0]) * c,
-    a[1] + (b[1] - a[1]) * c,
-    a[2] + (b[2] - a[2]) * c
-  );
+  return rgbToHex(a[0] + (b[0] - a[0]) * c, a[1] + (b[1] - a[1]) * c, a[2] + (b[2] - a[2]) * c);
 }
 
 /**
  * Resolves a polarity palette clamped deterministically so body text |Lc| >= 75
  * and secondary label text |Lc| >= 60, while interpolating smoothly across contrastBoost.
  */
-export function resolveClampedPalette(
-  polarity: PolarityMode,
-  contrastBoost = 0
-): PaletteTokens {
+export function resolveClampedPalette(polarity: PolarityMode, contrastBoost = 0): PaletteTokens {
   const base = BASE_PALETTES[polarity];
   const boost = Math.max(0, Math.min(1, contrastBoost));
   const targetBody = 75;

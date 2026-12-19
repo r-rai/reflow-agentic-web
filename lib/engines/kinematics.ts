@@ -32,11 +32,7 @@ export function computeFrictionScore(slyData: PrivateKinematicsSlyData): number 
   const regressionNorm = Math.min(1, Math.max(0, slyData.scrollRegressions) / 6);
   const zoomNorm = Math.min(1, Math.max(0, slyData.zoomScale - 1) / 1.0);
 
-  const score =
-    0.32 * jitterNorm +
-    0.2 * overshootNorm +
-    0.28 * regressionNorm +
-    0.2 * zoomNorm;
+  const score = 0.32 * jitterNorm + 0.2 * overshootNorm + 0.28 * regressionNorm + 0.2 * zoomNorm;
   return Math.round(score * 1000) / 1000;
 }
 
@@ -44,9 +40,7 @@ export function computeFrictionScore(slyData: PrivateKinematicsSlyData): number 
  * Converts sensitive on-device kinematics into a coarse, non-identifying layout goal
  * safe for cross-origin peer calls. Strips ALL raw biometric keys.
  */
-export function sanitizeKinematicsForPeer(
-  slyData: PrivateKinematicsSlyData
-): AnonymizedLayoutGoal {
+export function sanitizeKinematicsForPeer(slyData: PrivateKinematicsSlyData): AnonymizedLayoutGoal {
   const friction = computeFrictionScore(slyData);
   const strainBand: AnonymizedLayoutGoal["strainBand"] =
     friction >= 0.48 ? "elevated" : friction >= 0.22 ? "moderate" : "low";
@@ -71,13 +65,11 @@ function byteLen(val: unknown): number {
  */
 export function auditSlyDataBoundary(
   slyData: PrivateKinematicsSlyData,
-  outboundPayload: unknown
+  outboundPayload: unknown,
 ): BoundaryAuditResult {
   const rawSlyDataBytes = byteLen(slyData);
   const serialized =
-    typeof outboundPayload === "string"
-      ? outboundPayload
-      : JSON.stringify(outboundPayload ?? {});
+    typeof outboundPayload === "string" ? outboundPayload : JSON.stringify(outboundPayload ?? {});
   const outboundBytes = byteLen(serialized);
 
   const leakedKeys: string[] = [];

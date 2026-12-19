@@ -118,7 +118,7 @@ export function scoreCandidate(state: GalleryState, vec: number[]): number {
 export function recordPreference(
   state: GalleryState,
   winner: number[],
-  losers: number[][]
+  losers: number[][],
 ): GalleryState {
   return {
     ...state,
@@ -171,7 +171,8 @@ const GALLERY_TEMPLATES: Array<{ label: string; vec: number[] }> = [
  * and deterministic APCA / Fitts bounds attached.
  */
 export function generateGalleryGrid(state: GalleryState): GalleryCandidate[] {
-  const anchor = state.observations.length > 0 ? state.observations[state.observations.length - 1].winner : null;
+  const anchor =
+    state.observations.length > 0 ? state.observations[state.observations.length - 1].winner : null;
 
   const candidates = GALLERY_TEMPLATES.map((tpl, idx) => {
     const vec = anchor

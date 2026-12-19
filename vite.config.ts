@@ -1,20 +1,19 @@
-import { defineConfig, type Plugin } from "vite";
-import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig, type Plugin } from "vite";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 function stripHtmlParagraphs(rawHtml: string): string[] {
   const withoutScripts = rawHtml.replace(
     /<(script|style|sup|nav|footer|header)[^>]*>[\s\S]*?<\/\1>/gi,
-    " "
+    " ",
   );
   const paras: string[] = [];
   const re = /<p[^>]*>([\s\S]*?)<\/p>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(withoutScripts)) !== null) {
+  for (let m = re.exec(withoutScripts); m !== null; m = re.exec(withoutScripts)) {
     const clean = m[1]
       .replace(/<[^>]+>/g, " ")
       .replace(/&nbsp;/gi, " ")
@@ -77,11 +76,13 @@ function devApiProxy(): Plugin {
           try {
             const metaRes = await fetch(
               `https://www.federalregister.gov/api/v1/documents/${encodeURIComponent(docNum)}.json`,
-              { signal: ctrl.signal }
+              { signal: ctrl.signal },
             );
             if (!metaRes.ok) {
               res.statusCode = metaRes.status;
-              res.end(JSON.stringify({ error: `Federal Register metadata HTTP ${metaRes.status}` }));
+              res.end(
+                JSON.stringify({ error: `Federal Register metadata HTTP ${metaRes.status}` }),
+              );
               return;
             }
             const meta = (await metaRes.json()) as {
@@ -117,7 +118,7 @@ function devApiProxy(): Plugin {
                 commentCloseDate: meta.comments_close_on ?? null,
                 sourceUrl: meta.html_url,
                 paragraphs,
-              })
+              }),
             );
           } catch (err) {
             res.statusCode = 502;
@@ -171,7 +172,10 @@ function devApiProxy(): Plugin {
               signal: ctrl.signal,
             });
             res.statusCode = upstream.status;
-            res.setHeader("Content-Type", upstream.headers.get("content-type") ?? "application/json");
+            res.setHeader(
+              "Content-Type",
+              upstream.headers.get("content-type") ?? "application/json",
+            );
             res.setHeader("Access-Control-Allow-Origin", "*");
             res.end(await upstream.text());
           } catch (err) {

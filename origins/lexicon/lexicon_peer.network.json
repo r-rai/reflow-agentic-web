@@ -19,7 +19,10 @@
         "parameters": {
           "type": "object",
           "properties": {
-            "request": { "type": "string", "description": "Term lookup or clause-splitting request." }
+            "request": {
+              "type": "string",
+              "description": "Term lookup or clause-splitting request."
+            }
           },
           "required": ["request"]
         }
@@ -44,9 +47,7 @@
         }
       },
       "instructions": "Call website_split_legal_clauses to split dense prose into indented clauses while preserving every original word verbatim.",
-      "tools": [
-        "website_split_legal_clauses"
-      ]
+      "tools": ["website_split_legal_clauses"]
     },
     {
       "name": "website_lookup_wiktionary_term",

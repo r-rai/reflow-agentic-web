@@ -32,7 +32,8 @@ Quota: check `/usage` (5h % and weekly %) before every `opus` run and log it at 
 - Harness self-test (after editing any script, hook, or settings file): `bash scripts/test-gate.sh`
 - Fast / Full / Pre-submit gate: `VERIFY_FAST=1 ./scripts/verify.sh` | `./scripts/verify.sh` | `VERIFY_SUBMIT=1 ./scripts/verify.sh`
 - Pre-submit sanity: `bash scripts/cleanup-for-submit.sh` (`--apply` removes `templates/` once SPEC/GOALS/README exist)
-- Dev server / build / smoke test (wired in CP1): `npm run dev` | `npm run build` | `npm run test:smoke`
+- Lint & format (Biome): `npm run lint` · `npm run format:check` · `npm run format` (auto-format)
+- Dev server / typecheck / build / smoke test: `npm run dev` | `npm run typecheck` | `npm run build` | `npm run test:smoke`
 - Benchmark / conformance verification (wired in CP1): `node scripts/app/bench-metrics.mjs --check` | `node scripts/app/verify-conformance.mjs`
 
 ## Architecture & Swarm Locks

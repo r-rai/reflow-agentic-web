@@ -3,11 +3,7 @@
 // - fail-closed consent enforcement (fixes upstream #284)
 // - strict allowed_peers policy check
 // - zero-byte biometric sly_data boundary audit
-import type {
-  ConsentDecision,
-  PeerLoadResult,
-  PrivateKinematicsSlyData,
-} from "../contracts";
+import type { ConsentDecision, PeerLoadResult, PrivateKinematicsSlyData } from "../contracts";
 import { auditSlyDataBoundary, sanitizeKinematicsForPeer } from "../engines/kinematics";
 import { resolveConsentDecision } from "./consent";
 
@@ -34,7 +30,11 @@ interface NetworkShape {
   tools?: Array<{ name?: string; tools?: unknown[] }>;
 }
 
-function parsePeerNetworkUrl(peerNetworkUrl: string): { origin: string; base: string; networkName: string } {
+function parsePeerNetworkUrl(peerNetworkUrl: string): {
+  origin: string;
+  base: string;
+  networkName: string;
+} {
   const u = new URL(peerNetworkUrl);
   const parts = u.pathname.split("/").filter(Boolean);
   const networkName = parts.pop() ?? "";

@@ -11,7 +11,7 @@ export function resolveConsentDecision(raw: unknown): ConsentDecision {
 export function formatConsentPreview(
   destinationOrigin: string,
   purpose: string,
-  outboundSummary: string
+  outboundSummary: string,
 ): {
   origin: string;
   purpose: string;

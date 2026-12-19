@@ -18,9 +18,7 @@
     "mock": false,
     "byok_router": "https://api.otari.ai/api/v1"
   },
-  "allowed_peers": [
-    "https://reflow-host-a25.pages.dev"
-  ],
+  "allowed_peers": ["https://reflow-host-a25.pages.dev"],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
@@ -49,9 +47,6 @@
   },
   "actions": {
     "version": 1,
-    "agentTools": [
-      "lookup_wiktionary_term",
-      "split_legal_clauses"
-    ]
+    "agentTools": ["lookup_wiktionary_term", "split_legal_clauses"]
   }
 }

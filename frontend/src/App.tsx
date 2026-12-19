@@ -1,5 +1,3 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import seedRaw from "@seed/demo-data.json";
 import type {
   AgentMessage,
   ConsentDecision,
@@ -15,29 +13,32 @@ import type {
   VerbatimVerification,
 } from "@lib/contracts";
 import { calcAPCA, calcFittsID, resolveClampedPalette, solveMinTargetPx } from "@lib/engines/apca";
+import { averageClauseWords, splitIntoClauses } from "@lib/engines/clause-parser";
 import {
-  DEFAULT_SLY_DATA,
   auditSlyDataBoundary,
   computeFrictionScore,
+  DEFAULT_SLY_DATA,
   sanitizeKinematicsForPeer,
 } from "@lib/engines/kinematics";
 import {
   createGalleryState,
+  type GalleryState,
   generateGalleryGrid,
   projectComfortDial,
   recordPreference,
-  type GalleryState,
 } from "@lib/engines/sequential-gallery";
-import { averageClauseWords, splitIntoClauses } from "@lib/engines/clause-parser";
 import { sha256Hex, verifyClausePreservation } from "@lib/engines/verbatim-guard";
-import { loadPeerNetwork } from "@lib/runtime/peer-loader";
-import { resolveConsentDecision } from "@lib/runtime/consent";
 import {
+  detectPresetFromKey,
   PROVIDER_PRESETS,
   REFLOW_SITE_ACTIONS,
-  detectPresetFromKey,
   runAgentTurn,
 } from "@lib/runtime/agent-loop";
+import { resolveConsentDecision } from "@lib/runtime/consent";
+import { loadPeerNetwork } from "@lib/runtime/peer-loader";
+import seedRaw from "@seed/demo-data.json";
+import type React from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const seed = seedRaw as SeedDataset;
 
@@ -85,22 +86,22 @@ export default function App() {
   // Current phenotype derived deterministically from Sequential Gallery projection
   const phenotype: LayoutPhenotype = useMemo(
     () => projectComfortDial(galleryState, dialValue / 100),
-    [galleryState, dialValue]
+    [galleryState, dialValue],
   );
 
   const palette = useMemo(
     () => resolveClampedPalette(phenotype.polarity, phenotype.contrastBoost),
-    [phenotype.polarity, phenotype.contrastBoost]
+    [phenotype.polarity, phenotype.contrastBoost],
   );
 
   const galleryGrid: GalleryCandidate[] = useMemo(
     () => generateGalleryGrid(galleryState),
-    [galleryState]
+    [galleryState],
   );
 
   const activeDoc: ReflowDocument = useMemo(
     () => documents.find((d) => d.id === activeDocId) ?? documents[0],
-    [documents, activeDocId]
+    [documents, activeDocId],
   );
 
   const clauseBreakdowns = useMemo(
@@ -110,12 +111,12 @@ export default function App() {
         const verification = verifyClausePreservation(p.text, clauses);
         return { paragraph: p, clauses, verification };
       }),
-    [activeDoc]
+    [activeDoc],
   );
 
   const primaryHash = useMemo(
     () => sha256Hex(activeDoc.paragraphs.map((p) => p.text).join(" ")),
-    [activeDoc]
+    [activeDoc],
   );
 
   // Reversible mutation ledger
@@ -143,13 +144,17 @@ export default function App() {
       nextSplit: boolean,
       nextGlosses: boolean,
       nextDial: number = dialValue,
-      nextManualTarget: number | null = manualMinTarget
+      nextManualTarget: number | null = manualMinTarget,
     ) => {
       setRevisions((prev) => {
         const base = prev.slice(0, currentStep + 1);
         const entry: MutationRevision = {
           step: base.length,
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+          timestamp: new Date().toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          }),
           action,
           summary,
           dialValue: nextDial,
@@ -164,7 +169,7 @@ export default function App() {
         return updated;
       });
     },
-    [currentStep, dialValue, manualMinTarget, primaryHash]
+    [currentStep, dialValue, manualMinTarget, primaryHash],
   );
 
   const rollbackToStep = useCallback(
@@ -180,7 +185,7 @@ export default function App() {
       setActiveTileId(null);
       setActivePresetId(null);
     },
-    [revisions]
+    [revisions],
   );
 
   // Synchronize whitelisted CSS custom properties
@@ -214,7 +219,10 @@ export default function App() {
       if (flipped && dist > 10) {
         setSlyData((cur) => ({
           ...cur,
-          jitterPx: Math.min(20, Math.round((cur.jitterPx * 0.85 + Math.min(18, dist * 0.25) * 0.15) * 10) / 10),
+          jitterPx: Math.min(
+            20,
+            Math.round((cur.jitterPx * 0.85 + Math.min(18, dist * 0.25) * 0.15) * 10) / 10,
+          ),
           overshootRatio: Math.min(0.6, Math.round((cur.overshootRatio + 0.02) * 100) / 100),
         }));
       }
@@ -227,7 +235,7 @@ export default function App() {
   const runTamperCheck = () => {
     const res = verifyClausePreservation(
       seed.tamperTestCase.originalText,
-      seed.tamperTestCase.tamperedText
+      seed.tamperTestCase.tamperedText,
     );
     setTamperCheck(res);
   };
@@ -275,7 +283,7 @@ export default function App() {
     const decision = await requestConsent(
       "Connect independent reading peers",
       `${ERGONOMICS_ORIGIN}, ${LEXICON_ORIGIN}`,
-      `Sends anonymized band only (${preview.length} bytes). Zero biometric fields leave device.`
+      `Sends anonymized band only (${preview.length} bytes). Zero biometric fields leave device.`,
     );
 
     setLoadingLine("Contacting cross-origin peers...");
@@ -304,7 +312,8 @@ export default function App() {
 
   // Live Federal Register fetch
   const fetchLiveFedReg = async () => {
-    const docNum = activeDoc.source === "federal-register" ? activeDoc.documentNumber : "2026-25756";
+    const docNum =
+      activeDoc.source === "federal-register" ? activeDoc.documentNumber : "2026-25756";
     setLoadingLine(`Fetching live Federal Register rule ${docNum}...`);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 10000);
@@ -317,10 +326,8 @@ export default function App() {
       if (liveDoc.paragraphs && liveDoc.paragraphs.length > 0) {
         setDocuments((prev) =>
           prev.map((d) =>
-            d.documentNumber === docNum
-              ? { ...d, paragraphs: liveDoc.paragraphs!.slice(0, 4) }
-              : d
-          )
+            d.documentNumber === docNum ? { ...d, paragraphs: liveDoc.paragraphs!.slice(0, 4) } : d,
+          ),
         );
         setSourceStatus("Live");
       } else {
@@ -348,28 +355,42 @@ export default function App() {
     setGalleryState(nextState);
     const nextPheno = projectComfortDial(nextState, nextDial / 100);
     setClauseSplitEnabled(true);
-    pushRevision("reading_strain", `Applied ${preset.label}`, nextPheno, true, glossesVisible, nextDial, null);
+    pushRevision(
+      "reading_strain",
+      `Applied ${preset.label}`,
+      nextPheno,
+      true,
+      glossesVisible,
+      nextDial,
+      null,
+    );
   };
 
   // Select Sequential Gallery tile
   const selectGalleryTile = (tile: GalleryCandidate) => {
     setActiveTileId(tile.id);
-    const losers = galleryGrid
-      .filter((t) => t.id !== tile.id)
-      .map((t) => t.normalizedVector);
+    const losers = galleryGrid.filter((t) => t.id !== tile.id).map((t) => t.normalizedVector);
     const nextState = recordPreference(galleryState, tile.normalizedVector, losers);
     setGalleryState(nextState);
     const nextPheno = projectComfortDial(nextState, dialValue / 100);
-    pushRevision("gallery_select", `Evolved toward ${tile.label}`, nextPheno, clauseSplitEnabled, glossesVisible, dialValue, manualMinTarget);
+    pushRevision(
+      "gallery_select",
+      `Evolved toward ${tile.label}`,
+      nextPheno,
+      clauseSplitEnabled,
+      glossesVisible,
+      dialValue,
+      manualMinTarget,
+    );
   };
 
   // Split curtain drag handlers
-  const updateCurtainFromClientX = (clientX: number) => {
+  const updateCurtainFromClientX = useCallback((clientX: number) => {
     if (!curtainRef.current) return;
     const rect = curtainRef.current.getBoundingClientRect();
     const pct = ((clientX - rect.left) / rect.width) * 100;
     setCurtainPct(Math.max(8, Math.min(92, Math.round(pct))));
-  };
+  }, []);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
@@ -385,7 +406,7 @@ export default function App() {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
-  }, []);
+  }, [updateCurtainFromClientX]);
 
   // BYOK Agent Console state
   const [selectedPresetId, setSelectedPresetId] = useState<ProviderPreset["id"]>("otari");
@@ -400,21 +421,25 @@ export default function App() {
   const [modelOverride, setModelOverride] = useState<string>("");
   const [agentInput, setAgentInput] = useState<string>("");
   const [agentStatus, setAgentStatus] = useState<string>(
-    "Ready · website_export_verified_brief (asks you first)"
+    "Ready · website_export_verified_brief (asks you first)",
   );
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([]);
   const [agentBusy, setAgentBusy] = useState<boolean>(false);
 
   const activePreset = useMemo(
     () => detectPresetFromKey(apiKey, selectedPresetId),
-    [apiKey, selectedPresetId]
+    [apiKey, selectedPresetId],
   );
 
   const saveByokKey = () => {
     try {
       localStorage.setItem(
         KEY_STORAGE,
-        JSON.stringify({ apiKey: apiKey.trim(), presetId: selectedPresetId, model: modelOverride.trim() })
+        JSON.stringify({
+          apiKey: apiKey.trim(),
+          presetId: selectedPresetId,
+          model: modelOverride.trim(),
+        }),
       );
       setAgentStatus(`Saved locally for ${activePreset.label}. Never sent to peer origins.`);
     } catch {
@@ -451,12 +476,15 @@ export default function App() {
   const anonymizedGoal = useMemo(() => sanitizeKinematicsForPeer(slyData), [slyData]);
   const boundaryAudit = useMemo(
     () => auditSlyDataBoundary(slyData, anonymizedGoal),
-    [slyData, anonymizedGoal]
+    [slyData, anonymizedGoal],
   );
 
   // Grounded website_* tool executor
   const executeSiteAction = useCallback(
-    async (name: string, args: Record<string, unknown>): Promise<{ ok: boolean; result: unknown }> => {
+    async (
+      name: string,
+      args: Record<string, unknown>,
+    ): Promise<{ ok: boolean; result: unknown }> => {
       switch (name) {
         case "website_inspect_dom_metrics":
           return {
@@ -478,7 +506,9 @@ export default function App() {
               ? Math.max(0, Math.min(100, Math.round(args.comfortDial)))
               : dialValue;
           const nextPolarity = (
-            args.polarity === "light" || args.polarity === "sepia" || args.polarity === "high-contrast"
+            args.polarity === "light" ||
+            args.polarity === "sepia" ||
+            args.polarity === "high-contrast"
               ? args.polarity
               : phenotype.polarity
           ) as PolarityMode;
@@ -486,28 +516,61 @@ export default function App() {
           const nextState = { ...galleryState, polarity: nextPolarity };
           setGalleryState(nextState);
           const nextPheno = projectComfortDial(nextState, nextDial / 100);
-          pushRevision(name, `Set comfort ${nextDial}, ${nextPolarity}`, nextPheno, clauseSplitEnabled, glossesVisible);
-          return { ok: true, result: { comfortDial: nextDial, polarity: nextPolarity, bodyLc: palette.bodyLc } };
+          pushRevision(
+            name,
+            `Set comfort ${nextDial}, ${nextPolarity}`,
+            nextPheno,
+            clauseSplitEnabled,
+            glossesVisible,
+          );
+          return {
+            ok: true,
+            result: { comfortDial: nextDial, polarity: nextPolarity, bodyLc: palette.bodyLc },
+          };
         }
         case "website_restructure_block": {
           const enabled = Boolean(args.enabled);
           setClauseSplitEnabled(enabled);
-          pushRevision(name, enabled ? "Enabled verbatim clauses" : "Restored prose blocks", phenotype, enabled, glossesVisible);
-          return { ok: true, result: { clauseSplitEnabled: enabled, verbatimValid: allClausesValid } };
+          pushRevision(
+            name,
+            enabled ? "Enabled verbatim clauses" : "Restored prose blocks",
+            phenotype,
+            enabled,
+            glossesVisible,
+          );
+          return {
+            ok: true,
+            result: { clauseSplitEnabled: enabled, verbatimValid: allClausesValid },
+          };
         }
         case "website_expand_hit_targets": {
-          const px = typeof args.minTargetPx === "number" ? Math.max(44, Math.min(64, Math.round(args.minTargetPx))) : 48;
+          const px =
+            typeof args.minTargetPx === "number"
+              ? Math.max(44, Math.min(64, Math.round(args.minTargetPx)))
+              : 48;
           setManualMinTarget(px);
           return { ok: true, result: { minTargetPx: px, fittsIdBits: calcFittsID(240, px) } };
         }
         case "website_mount_margin_gloss": {
           const visible = Boolean(args.visible);
           setGlossesVisible(visible);
-          pushRevision(name, visible ? "Mounted margin definitions" : "Hid margin definitions", phenotype, clauseSplitEnabled, visible);
-          return { ok: true, result: { glossesVisible: visible, glossCount: activeDoc.jargonTerms.length } };
+          pushRevision(
+            name,
+            visible ? "Mounted margin definitions" : "Hid margin definitions",
+            phenotype,
+            clauseSplitEnabled,
+            visible,
+          );
+          return {
+            ok: true,
+            result: { glossesVisible: visible, glossCount: activeDoc.jargonTerms.length },
+          };
         }
         case "website_rollback_revision": {
-          const step = typeof args.step === "number" ? Math.max(0, Math.min(revisions.length - 1, Math.round(args.step))) : Math.max(0, currentStep - 1);
+          const step =
+            typeof args.step === "number"
+              ? Math.max(0, Math.min(revisions.length - 1, Math.round(args.step)))
+              : Math.max(0, currentStep - 1);
           rollbackToStep(step);
           return { ok: true, result: { rolledBackToStep: step } };
         }
@@ -524,7 +587,7 @@ export default function App() {
                     bodyLc: palette.bodyLc,
                   },
                   null,
-                  2
+                  2,
                 )
               : `# ${activeDoc.title}\nSource: ${activeDoc.sourceUrl}\nSHA-256: ${primaryHash}\nContrast: ${palette.bodyLc} Lc\n`;
           setLastExportBrief(brief);
@@ -574,7 +637,7 @@ export default function App() {
       revisions.length,
       rollbackToStep,
       slyData,
-    ]
+    ],
   );
 
   const handleSendAgent = async () => {
@@ -619,7 +682,7 @@ export default function App() {
     setAgentStatus(
       result.fallbackUsed
         ? "Recorded Run (no live key or router unreachable)"
-        : `Completed in ${result.latencyMs}ms · 0 bytes biometric leaked`
+        : `Completed in ${result.latencyMs}ms · 0 bytes biometric leaked`,
     );
     setAgentBusy(false);
   };
@@ -653,7 +716,9 @@ export default function App() {
             >
               {documents.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.source === "federal-register" ? `${d.agencyOrDomain.split(" ")[0]} ${d.documentNumber}` : d.title}
+                  {d.source === "federal-register"
+                    ? `${d.agencyOrDomain.split(" ")[0]} ${d.documentNumber}`
+                    : d.title}
                 </option>
               ))}
             </select>
@@ -691,7 +756,8 @@ export default function App() {
             </h2>
             <p className="mt-0.5 text-sm text-[#4b5262]">
               {activeDoc.agencyOrDomain} · Published {activeDoc.publishedDate}
-              {activeDoc.commentCloseDate ? ` · Comments close ${activeDoc.commentCloseDate}` : ""} ·{" "}
+              {activeDoc.commentCloseDate ? ` · Comments close ${activeDoc.commentCloseDate}` : ""}{" "}
+              ·{" "}
               <a
                 href={activeDoc.sourceUrl}
                 target="_blank"
@@ -703,7 +769,8 @@ export default function App() {
             </p>
           </div>
           <div className="text-xs font-medium text-[#15803d] rf-tabular">
-            {allClausesValid ? "Verbatim text verified" : "Mismatch blocked"} · Private on device (0 bytes sent)
+            {allClausesValid ? "Verbatim text verified" : "Mismatch blocked"} · Private on device (0
+            bytes sent)
           </div>
         </section>
 
@@ -711,12 +778,18 @@ export default function App() {
         <section aria-label="Original and adapted reading comparison" className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[#4b5262]">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span>{compareMode === "curtain" ? `Drag divider (${curtainPct}%)` : "Aligned comparison"}</span>
+              <span>
+                {compareMode === "curtain" ? `Drag divider (${curtainPct}%)` : "Aligned comparison"}
+              </span>
               {compareMode === "curtain" && clauseBreakdowns.length > 1 && (
-                <div className="ml-2 flex items-center gap-1" role="tablist" aria-label="Focus paragraph in curtain">
-                  {clauseBreakdowns.map((_, idx) => (
+                <div
+                  className="ml-2 flex items-center gap-1"
+                  role="tablist"
+                  aria-label="Focus paragraph in curtain"
+                >
+                  {clauseBreakdowns.map(({ paragraph }, idx) => (
                     <button
-                      key={idx}
+                      key={paragraph.id}
                       type="button"
                       role="tab"
                       aria-selected={focusedParaIdx === idx}
@@ -767,7 +840,10 @@ export default function App() {
             <div className="min-w-0 space-y-4">
               {compareMode === "curtain" ? (
                 (() => {
-                  const safeIdx = Math.min(focusedParaIdx, Math.max(0, clauseBreakdowns.length - 1));
+                  const safeIdx = Math.min(
+                    focusedParaIdx,
+                    Math.max(0, clauseBreakdowns.length - 1),
+                  );
                   const focused = clauseBreakdowns[safeIdx];
                   const rest = clauseBreakdowns
                     .map((item, idx) => ({ item, idx }))
@@ -796,7 +872,9 @@ export default function App() {
                                       style={{
                                         marginLeft: `${node.depth * phenotype.clauseIndentPx}px`,
                                         borderLeft:
-                                          node.depth > 0 ? `2px solid ${palette.accentHex}33` : "none",
+                                          node.depth > 0
+                                            ? `2px solid ${palette.accentHex}33`
+                                            : "none",
                                         paddingLeft: node.depth > 0 ? "12px" : "0px",
                                       }}
                                     >
@@ -869,13 +947,23 @@ export default function App() {
                       {/* Remaining paragraphs rendered cleanly in full adapted layout */}
                       {rest.length > 0 && (
                         <div className="rf-adapted-prose space-y-4 rounded-xl border border-[#dfdbd2] p-5 sm:p-7">
-                          <div className="text-[11px] font-medium" style={{ color: palette.mutedHex }}>
-                            Remaining paragraphs (click any paragraph to compare in the curtain above)
+                          <div
+                            className="text-[11px] font-medium"
+                            style={{ color: palette.mutedHex }}
+                          >
+                            Remaining paragraphs (click any paragraph to compare in the curtain
+                            above)
                           </div>
                           {rest.map(({ item: { paragraph, clauses }, idx }) => (
                             <article
                               key={paragraph.id}
                               onClick={() => setFocusedParaIdx(idx)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  setFocusedParaIdx(idx);
+                                }
+                              }}
                               className="rf-adapted-measure cursor-pointer space-y-1.5 rounded-lg border border-transparent p-2 -m-2 transition hover:border-[#1d4ed8]/35"
                               title={`Focus paragraph ${idx + 1} in split curtain`}
                             >
@@ -888,7 +976,9 @@ export default function App() {
                                       style={{
                                         marginLeft: `${node.depth * phenotype.clauseIndentPx}px`,
                                         borderLeft:
-                                          node.depth > 0 ? `2px solid ${palette.accentHex}33` : "none",
+                                          node.depth > 0
+                                            ? `2px solid ${palette.accentHex}33`
+                                            : "none",
                                         paddingLeft: node.depth > 0 ? "12px" : "0px",
                                       }}
                                     >
@@ -938,7 +1028,10 @@ export default function App() {
                         <p className="rf-serif m-0">{paragraph.text}</p>
                       </div>
                       <div className="rf-adapted-prose p-4 sm:p-5">
-                        <div className="mb-1.5 text-[11px] font-medium" style={{ color: palette.mutedHex }}>
+                        <div
+                          className="mb-1.5 text-[11px] font-medium"
+                          style={{ color: palette.mutedHex }}
+                        >
                           Adapted layout · P{idx + 1}
                         </div>
                         {clauseSplitEnabled ? (
@@ -1001,7 +1094,11 @@ export default function App() {
                   Margin definitions
                 </h3>
                 {activeDoc.jargonTerms.map((g) => (
-                  <div key={g.term} className="space-y-1 border-t pt-2.5 text-xs leading-relaxed first:border-t-0 first:pt-0" style={{ borderColor: palette.borderHex }}>
+                  <div
+                    key={g.term}
+                    className="space-y-1 border-t pt-2.5 text-xs leading-relaxed first:border-t-0 first:pt-0"
+                    style={{ borderColor: palette.borderHex }}
+                  >
                     <a
                       href={g.sourceUrl}
                       target="_blank"
@@ -1045,10 +1142,26 @@ export default function App() {
               aria-label="Comfort dial"
               onChange={(e) => setDialValue(Number(e.target.value))}
               onPointerUp={() =>
-                pushRevision("comfort_dial", `Dial set to ${dialValue}%`, phenotype, clauseSplitEnabled, glossesVisible, dialValue, manualMinTarget)
+                pushRevision(
+                  "comfort_dial",
+                  `Dial set to ${dialValue}%`,
+                  phenotype,
+                  clauseSplitEnabled,
+                  glossesVisible,
+                  dialValue,
+                  manualMinTarget,
+                )
               }
               onKeyUp={() =>
-                pushRevision("comfort_dial", `Dial set to ${dialValue}%`, phenotype, clauseSplitEnabled, glossesVisible, dialValue, manualMinTarget)
+                pushRevision(
+                  "comfort_dial",
+                  `Dial set to ${dialValue}%`,
+                  phenotype,
+                  clauseSplitEnabled,
+                  glossesVisible,
+                  dialValue,
+                  manualMinTarget,
+                )
               }
               className="rf-slider w-full"
             />
@@ -1057,8 +1170,14 @@ export default function App() {
             <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3">
               {galleryGrid.map((tile) => {
                 const isSelected = activeTileId === tile.id;
-                const swatchSize = Math.max(11, Math.min(18, Math.round(tile.phenotype.fontSizePx * 0.78)));
-                const swatchPal = resolveClampedPalette(tile.phenotype.polarity, tile.phenotype.contrastBoost);
+                const swatchSize = Math.max(
+                  11,
+                  Math.min(18, Math.round(tile.phenotype.fontSizePx * 0.78)),
+                );
+                const swatchPal = resolveClampedPalette(
+                  tile.phenotype.polarity,
+                  tile.phenotype.contrastBoost,
+                );
                 return (
                   <button
                     key={tile.id}
@@ -1068,8 +1187,8 @@ export default function App() {
                       isSelected
                         ? "border-[#1d4ed8] bg-white ring-1 ring-[#1d4ed8]/25"
                         : tile.isTopPick
-                        ? "border-[#15803d]/50 bg-[#15803d]/5 hover:border-[#1d4ed8]"
-                        : "border-[#e3dfd6] bg-[#f9f7f2] hover:border-[#1d4ed8] hover:bg-white"
+                          ? "border-[#15803d]/50 bg-[#15803d]/5 hover:border-[#1d4ed8]"
+                          : "border-[#e3dfd6] bg-[#f9f7f2] hover:border-[#1d4ed8] hover:bg-white"
                     }`}
                   >
                     <div className="flex items-baseline justify-between gap-1">
@@ -1170,7 +1289,8 @@ export default function App() {
                   {seed.tamperTestCase.description}
                   {tamperCheck.firstMismatch && (
                     <span className="ml-1 font-medium">
-                      Expected “{tamperCheck.firstMismatch.expected}”, got “{tamperCheck.firstMismatch.actual}”.
+                      Expected “{tamperCheck.firstMismatch.expected}”, got “
+                      {tamperCheck.firstMismatch.actual}”.
                     </span>
                   )}
                 </div>
@@ -1246,7 +1366,8 @@ export default function App() {
               </div>
               <div className="rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] p-3">
                 <div className="font-semibold text-[#181a1f]">
-                  Outbound peer goal ({boundaryAudit.outboundBytes} B · {boundaryAudit.biometricBytesLeaked} B leaked · key-level deny-by-default audit)
+                  Outbound peer goal ({boundaryAudit.outboundBytes} B ·{" "}
+                  {boundaryAudit.biometricBytesLeaked} B leaked · key-level deny-by-default audit)
                 </div>
                 <pre className="mt-2 overflow-x-auto text-[11px] text-[#181a1f]">
                   {JSON.stringify(anonymizedGoal, null, 2)}
@@ -1255,7 +1376,9 @@ export default function App() {
             </div>
 
             <div className="rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] p-3 rf-tabular">
-              <div className="font-semibold text-[#181a1f]">SHA-256 Verbatim Text Lock &amp; Fitts Metrics</div>
+              <div className="font-semibold text-[#181a1f]">
+                SHA-256 Verbatim Text Lock &amp; Fitts Metrics
+              </div>
               <p className="mt-1">
                 Active document digest:{" "}
                 <code className="break-all text-[#181a1f]" style={{ overflowWrap: "anywhere" }}>
@@ -1263,7 +1386,8 @@ export default function App() {
                 </code>
               </p>
               <p className="mt-1">
-                APCA Lc (body / muted): {palette.bodyLc} / {palette.mutedLc} · Fitts ID (240px distance): {rawFittsId} bits → {adaptedFittsId} bits
+                APCA Lc (body / muted): {palette.bodyLc} / {palette.mutedLc} · Fitts ID (240px
+                distance): {rawFittsId} bits → {adaptedFittsId} bits
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <button
@@ -1280,13 +1404,18 @@ export default function App() {
             <div className="space-y-1">
               <div className="font-semibold text-[#181a1f]">Research provenance</div>
               <p>
-                1. Arapakis &amp; Leiva (ACM SIGIR 2016/2020) — pointer-kinematics friction field, paired with WCAG 3.0 APCA luminance contrast and Fitts&apos;s Law target sizing.
+                1. Arapakis &amp; Leiva (ACM SIGIR 2016/2020) — pointer-kinematics friction field,
+                paired with WCAG 3.0 APCA luminance contrast and Fitts&apos;s Law target sizing.
               </p>
               <p>
-                2. Koyama, Sato &amp; Goto (ACM SIGGRAPH 2020/2017) — Sequential Gallery preferential Bayesian optimization (8D layout phenotype projected onto 1D Comfort Dial + 3×3 strip).
+                2. Koyama, Sato &amp; Goto (ACM SIGGRAPH 2020/2017) — Sequential Gallery
+                preferential Bayesian optimization (8D layout phenotype projected onto 1D Comfort
+                Dial + 3×3 strip).
               </p>
               <p>
-                3. Open Agentic Web MVP Profile 0.3 — 3 independent Cloudflare Pages origins: <code>reflow-host</code>, <code>{ERGONOMICS_ORIGIN}</code>, and <code>{LEXICON_ORIGIN}</code>.
+                3. Open Agentic Web MVP Profile 0.3 — 3 independent Cloudflare Pages origins:{" "}
+                <code>reflow-host</code>, <code>{ERGONOMICS_ORIGIN}</code>, and{" "}
+                <code>{LEXICON_ORIGIN}</code>.
               </p>
             </div>
           </div>
@@ -1360,7 +1489,10 @@ export default function App() {
 
             <div className="ns-action-list flex flex-wrap gap-2 text-[11px] text-[#4b5262]">
               {REFLOW_SITE_ACTIONS.map((a) => (
-                <span key={a.name} className="rounded border border-[#e5e0d5] bg-[#f9f7f2] px-2 py-0.5">
+                <span
+                  key={a.name}
+                  className="rounded border border-[#e5e0d5] bg-[#f9f7f2] px-2 py-0.5"
+                >
                   {a.name}
                   {a.effect === "irreversible" ? " (asks you first)" : ""}
                 </span>
@@ -1421,7 +1553,9 @@ export default function App() {
             {lastExportBrief && (
               <div className="rounded-lg border border-[#15803d]/30 bg-[#15803d]/5 p-3 text-xs">
                 <div className="font-semibold text-[#15803d]">Verified brief exported</div>
-                <pre className="mt-1 overflow-x-auto text-[11px] text-[#181a1f]">{lastExportBrief}</pre>
+                <pre className="mt-1 overflow-x-auto text-[11px] text-[#181a1f]">
+                  {lastExportBrief}
+                </pre>
               </div>
             )}
           </div>
@@ -1434,12 +1568,14 @@ export default function App() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
           role="dialog"
           aria-modal="true"
-          onClick={() => pendingConsent.resolve("decline")}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) pendingConsent.resolve("decline");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") pendingConsent.resolve("decline");
+          }}
         >
-          <div
-            className="w-full max-w-md rounded-xl border border-[#dfdbd2] bg-white p-6 shadow-lg"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="w-full max-w-md rounded-xl border border-[#dfdbd2] bg-white p-6 shadow-lg">
             <h3 className="text-base font-semibold text-[#181a1f]">{pendingConsent.title}</h3>
             <p className="mt-2 text-xs text-[#4b5262]">
               Destination:{" "}

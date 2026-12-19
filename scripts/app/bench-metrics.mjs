@@ -3,8 +3,8 @@
 //   node scripts/app/bench-metrics.mjs --write
 //   node scripts/app/bench-metrics.mjs --check
 import fs from "node:fs";
-import path from "node:path";
 import os from "node:os";
+import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
@@ -57,7 +57,7 @@ async function computeMetrics() {
   const rawTargetPx = 18;
   const adaptedTargetPx = solveMinTargetPx(
     seed.kinematicsPresets[0].slyData.jitterPx,
-    seed.kinematicsPresets[0].slyData.zoomScale
+    seed.kinematicsPresets[0].slyData.zoomScale,
   );
 
   let totalParagraphs = 0;
@@ -84,7 +84,7 @@ async function computeMetrics() {
 
   const tamperRes = verifyClausePreservation(
     seed.tamperTestCase.originalText,
-    seed.tamperTestCase.tamperedText
+    seed.tamperTestCase.tamperedText,
   );
 
   const leakBytes = seed.kinematicsPresets.reduce((sum, preset) => {

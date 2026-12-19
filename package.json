@@ -8,6 +8,9 @@
   "scripts": {
     "dev": "vite --config vite.config.ts",
     "dev:local": "node scripts/app/dev-local.mjs",
+    "lint": "biome check .",
+    "format:check": "biome format .",
+    "format": "biome format --write .",
     "typecheck": "tsc --noEmit",
     "build": "vite build --config vite.config.ts && node scripts/app/build-worker.mjs",
     "test:smoke": "vitest run tests/smoke.test.ts"
@@ -17,6 +20,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
     "@tailwindcss/vite": "^4.0.14",
     "@types/node": "^26.6.12",
     "@types/react": "^19.0.10",
