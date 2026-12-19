@@ -6,6 +6,7 @@
   "license": "Apache-2.0",
   "description": "Spec §7 self-redesigning reading surface for the Open Agentic Web (3-origin Cloudflare Pages architecture with deterministic verbatim text lock and zero-leak biometric sly_data).",
   "scripts": {
+    "prepare": "if [ -z \"${CI:-}\" ] && command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [ -d \"$(git rev-parse --show-toplevel)/.githooks\" ]; then git config core.hooksPath .githooks || true; fi",
     "dev": "vite --config vite.config.ts",
     "dev:local": "node scripts/app/dev-local.mjs",
     "typecheck": "tsc --noEmit",
