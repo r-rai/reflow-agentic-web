@@ -16,6 +16,6 @@
       "@seed/*": ["./seed/*"]
     }
   },
-  "include": ["lib", "frontend/src", "functions", "tests"],
+  "include": ["lib", "frontend/src", "functions", "origins/src", "tests"],
   "exclude": ["node_modules", "dist"]
 }
