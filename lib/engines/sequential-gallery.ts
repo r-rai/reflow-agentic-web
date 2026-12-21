@@ -1,7 +1,15 @@
 // Sequential Gallery Preferential Bayesian Optimization (Koyama, Sato & Goto, ACM SIGGRAPH 2020/2017).
 // Compact Float64Array RBF-kernel GP + Bradley-Terry pairwise preference model over 8D layout phenotype.
-import type { GalleryCandidate, LayoutPhenotype, PolarityMode } from "../contracts";
+import type {
+  GalleryCandidate,
+  GalleryState,
+  LayoutPhenotype,
+  PolarityMode,
+  PreferenceObservation,
+} from "../contracts";
 import { resolveClampedPalette } from "./apca";
+
+export type { GalleryState, PreferenceObservation };
 
 const DIM = 8;
 
@@ -22,17 +30,6 @@ const PARAM_BOUNDS: Bounds[] = [
   { min: 10, max: 22 }, // targetPadPx (yields >=44px target height)
   { min: 0.0, max: 1.0 }, // contrastBoost
 ];
-
-export interface PreferenceObservation {
-  winner: number[]; // normalized [0,1]^8
-  losers: number[][];
-}
-
-export interface GalleryState {
-  observations: PreferenceObservation[];
-  polarity: PolarityMode;
-  lengthScale: number;
-}
 
 export function createGalleryState(polarity: PolarityMode = "light"): GalleryState {
   return {
@@ -152,6 +149,24 @@ export function projectComfortDial(state: GalleryState, t: number): LayoutPhenot
   }
 
   return denormalizePhenotype(vec, state.polarity);
+}
+
+const DIAL_AXIS_ORIGIN = [1, 0.15, 0.15, 0.12, 0, 0.25, 0.15, 0.1];
+const DIAL_AXIS_SLOPE = [-0.85, 0.8, 0.82, 0.8, 0.72, 0.7, 0.85, 0.9];
+const DIAL_AXIS_NORM_SQ = DIAL_AXIS_SLOPE.reduce((sum, s) => sum + s * s, 0);
+
+/**
+ * Estimates the 0..100 Comfort Dial position corresponding to a normalized 8D layout vector
+ * by orthogonally projecting onto the ergonomic axis used by projectComfortDial.
+ */
+export function estimateComfortDial(vec: number[]): number {
+  let dot = 0;
+  for (let i = 0; i < DIM; i++) {
+    const v = vec[i] ?? 0.5;
+    dot += (v - DIAL_AXIS_ORIGIN[i]) * DIAL_AXIS_SLOPE[i];
+  }
+  const c = Math.max(0, Math.min(1, dot / DIAL_AXIS_NORM_SQ));
+  return Math.round(c * 100);
 }
 
 const GALLERY_TEMPLATES: Array<{ label: string; vec: number[] }> = [

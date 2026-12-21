@@ -5,7 +5,6 @@ import type {
   ConsentDecision,
   GalleryCandidate,
   LayoutPhenotype,
-  MutationRevision,
   PeerLoadResult,
   PolarityMode,
   PrivateKinematicsSlyData,
@@ -23,11 +22,22 @@ import {
 } from "@lib/engines/kinematics";
 import {
   createGalleryState,
+  estimateComfortDial,
   generateGalleryGrid,
   projectComfortDial,
   recordPreference,
   type GalleryState,
 } from "@lib/engines/sequential-gallery";
+import {
+  appendRevision,
+  cloneGalleryState,
+  clonePhenotype,
+  cloneSlyData,
+  createInitialLedger,
+  resolveRollbackSnapshot,
+  shouldCommitDialRevision,
+  type RevisionLedgerState,
+} from "@lib/engines/revision-ledger";
 import { averageClauseWords, splitIntoClauses } from "@lib/engines/clause-parser";
 import { sha256Hex, verifyClausePreservation } from "@lib/engines/verbatim-guard";
 import { loadPeerNetwork } from "@lib/runtime/peer-loader";
@@ -78,14 +88,15 @@ export default function App() {
   // Sequential Gallery state & Comfort Dial (0..100)
   const [dialValue, setDialValue] = useState<number>(52);
   const [galleryState, setGalleryState] = useState<GalleryState>(() => createGalleryState("light"));
+  const [pinnedPhenotype, setPinnedPhenotype] = useState<LayoutPhenotype | null>(null);
   const [clauseSplitEnabled, setClauseSplitEnabled] = useState<boolean>(true);
   const [glossesVisible, setGlossesVisible] = useState<boolean>(true);
   const [manualMinTarget, setManualMinTarget] = useState<number | null>(null);
 
-  // Current phenotype derived deterministically from Sequential Gallery projection
+  // Current phenotype: exact clicked gallery tile phenotype if pinned, otherwise Sequential Gallery dial projection
   const phenotype: LayoutPhenotype = useMemo(
-    () => projectComfortDial(galleryState, dialValue / 100),
-    [galleryState, dialValue]
+    () => pinnedPhenotype ?? projectComfortDial(galleryState, dialValue / 100),
+    [pinnedPhenotype, galleryState, dialValue]
   );
 
   const palette = useMemo(
@@ -119,21 +130,20 @@ export default function App() {
   );
 
   // Reversible mutation ledger
-  const [revisions, setRevisions] = useState<MutationRevision[]>(() => [
-    {
-      step: 0,
-      timestamp: "Initial",
-      action: "init",
-      summary: "Loaded baseline broadsheet layout",
+  const [ledger, setLedger] = useState<RevisionLedgerState>(() => {
+    const initialGallery = createGalleryState("light");
+    return createInitialLedger({
       dialValue: 52,
       manualMinTarget: null,
-      phenotype: projectComfortDial(createGalleryState("light"), 0.52),
+      phenotype: projectComfortDial(initialGallery, 0.52),
       clauseSplitEnabled: true,
       glossesVisible: true,
+      galleryState: initialGallery,
+      slyData: DEFAULT_SLY_DATA,
       verbatimHash: sha256Hex(seed.documents[0].paragraphs.map((p) => p.text).join(" ")),
-    },
-  ]);
-  const [currentStep, setCurrentStep] = useState<number>(0);
+    });
+  });
+  const { revisions, currentStep } = ledger;
 
   const pushRevision = useCallback(
     (
@@ -143,42 +153,46 @@ export default function App() {
       nextSplit: boolean,
       nextGlosses: boolean,
       nextDial: number = dialValue,
-      nextManualTarget: number | null = manualMinTarget
+      nextManualTarget: number | null = manualMinTarget,
+      nextGalleryState: GalleryState = galleryState,
+      nextSlyData: PrivateKinematicsSlyData = slyData,
+      nextActiveTileId: string | null = activeTileId,
+      nextActivePresetId: string | null = activePresetId
     ) => {
-      setRevisions((prev) => {
-        const base = prev.slice(0, currentStep + 1);
-        const entry: MutationRevision = {
-          step: base.length,
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+      setLedger((prev) =>
+        appendRevision(prev, {
           action,
           summary,
-          dialValue: nextDial,
-          manualMinTarget: nextManualTarget,
           phenotype: nextPhenotype,
           clauseSplitEnabled: nextSplit,
           glossesVisible: nextGlosses,
+          dialValue: nextDial,
+          manualMinTarget: nextManualTarget,
+          galleryState: nextGalleryState,
+          slyData: nextSlyData,
+          activeTileId: nextActiveTileId,
+          activePresetId: nextActivePresetId,
           verbatimHash: primaryHash,
-        };
-        const updated = [...base.slice(-19), entry];
-        setCurrentStep(updated.length - 1);
-        return updated;
-      });
+        })
+      );
     },
-    [currentStep, dialValue, manualMinTarget, primaryHash]
+    [activePresetId, activeTileId, dialValue, galleryState, manualMinTarget, primaryHash, slyData]
   );
 
   const rollbackToStep = useCallback(
     (stepIdx: number) => {
-      const target = revisions[stepIdx];
-      if (!target) return;
-      setCurrentStep(stepIdx);
-      setDialValue(target.dialValue);
-      setManualMinTarget(target.manualMinTarget);
-      setGalleryState((s) => ({ ...s, polarity: target.phenotype.polarity }));
-      setClauseSplitEnabled(target.clauseSplitEnabled);
-      setGlossesVisible(target.glossesVisible);
-      setActiveTileId(null);
-      setActivePresetId(null);
+      const snapshot = resolveRollbackSnapshot(revisions, stepIdx);
+      if (!snapshot) return;
+      setLedger((prev) => ({ ...prev, currentStep: snapshot.stepIdx }));
+      setDialValue(snapshot.dialValue);
+      setManualMinTarget(snapshot.manualMinTarget);
+      setGalleryState(snapshot.galleryState);
+      setSlyData(snapshot.slyData);
+      setPinnedPhenotype(snapshot.pinnedPhenotype);
+      setClauseSplitEnabled(snapshot.clauseSplitEnabled);
+      setGlossesVisible(snapshot.glossesVisible);
+      setActiveTileId(snapshot.activeTileId);
+      setActivePresetId(snapshot.activePresetId);
     },
     [revisions]
   );
@@ -338,29 +352,82 @@ export default function App() {
   const applyPreset = (presetId: string) => {
     const preset = seed.kinematicsPresets.find((p) => p.id === presetId);
     if (!preset) return;
+    const nextSlyData = cloneSlyData(preset.slyData);
     setActivePresetId(presetId);
-    setSlyData(preset.slyData);
+    setActiveTileId(null);
+    setPinnedPhenotype(null);
+    setSlyData(nextSlyData);
     setManualMinTarget(null);
-    const friction = computeFrictionScore(preset.slyData);
+    const friction = computeFrictionScore(nextSlyData);
     const nextDial = Math.min(100, Math.max(35, Math.round(40 + friction * 60)));
     setDialValue(nextDial);
-    const nextState: GalleryState = { ...galleryState, polarity: preset.slyData.preferredPolarity };
+    const nextState: GalleryState = {
+      ...cloneGalleryState(galleryState),
+      polarity: nextSlyData.preferredPolarity,
+    };
     setGalleryState(nextState);
     const nextPheno = projectComfortDial(nextState, nextDial / 100);
     setClauseSplitEnabled(true);
-    pushRevision("reading_strain", `Applied ${preset.label}`, nextPheno, true, glossesVisible, nextDial, null);
+    pushRevision(
+      "reading_strain",
+      `Applied ${preset.label}`,
+      nextPheno,
+      true,
+      glossesVisible,
+      nextDial,
+      null,
+      nextState,
+      nextSlyData,
+      null,
+      presetId
+    );
   };
 
   // Select Sequential Gallery tile
   const selectGalleryTile = (tile: GalleryCandidate) => {
-    setActiveTileId(tile.id);
     const losers = galleryGrid
       .filter((t) => t.id !== tile.id)
       .map((t) => t.normalizedVector);
     const nextState = recordPreference(galleryState, tile.normalizedVector, losers);
+    const nextDial = estimateComfortDial(tile.normalizedVector);
+    const exactPhenotype = clonePhenotype(tile.phenotype);
+    setActiveTileId(tile.id);
     setGalleryState(nextState);
-    const nextPheno = projectComfortDial(nextState, dialValue / 100);
-    pushRevision("gallery_select", `Evolved toward ${tile.label}`, nextPheno, clauseSplitEnabled, glossesVisible, dialValue, manualMinTarget);
+    setDialValue(nextDial);
+    setPinnedPhenotype(exactPhenotype);
+    pushRevision(
+      "gallery_select",
+      `Applied ${tile.label}`,
+      exactPhenotype,
+      clauseSplitEnabled,
+      glossesVisible,
+      nextDial,
+      manualMinTarget,
+      nextState,
+      slyData,
+      tile.id,
+      activePresetId
+    );
+  };
+
+  // Guarded Comfort Dial revision commit (ignores no-op key/pointer releases such as Tab)
+  const commitDialRevision = () => {
+    const activeRevision = revisions[currentStep];
+    if (!shouldCommitDialRevision(activeRevision, dialValue)) return;
+    const nextPheno = projectComfortDial(galleryState, dialValue / 100);
+    pushRevision(
+      "comfort_dial",
+      `Dial set to ${dialValue}%`,
+      nextPheno,
+      clauseSplitEnabled,
+      glossesVisible,
+      dialValue,
+      manualMinTarget,
+      galleryState,
+      slyData,
+      null,
+      activePresetId
+    );
   };
 
   // Split curtain drag handlers
@@ -483,27 +550,79 @@ export default function App() {
               : phenotype.polarity
           ) as PolarityMode;
           setDialValue(nextDial);
-          const nextState = { ...galleryState, polarity: nextPolarity };
+          setActiveTileId(null);
+          setPinnedPhenotype(null);
+          const nextState: GalleryState = { ...cloneGalleryState(galleryState), polarity: nextPolarity };
           setGalleryState(nextState);
           const nextPheno = projectComfortDial(nextState, nextDial / 100);
-          pushRevision(name, `Set comfort ${nextDial}, ${nextPolarity}`, nextPheno, clauseSplitEnabled, glossesVisible);
-          return { ok: true, result: { comfortDial: nextDial, polarity: nextPolarity, bodyLc: palette.bodyLc } };
+          const nextPal = resolveClampedPalette(nextPheno.polarity, nextPheno.contrastBoost);
+          pushRevision(
+            name,
+            `Set comfort ${nextDial}, ${nextPolarity}`,
+            nextPheno,
+            clauseSplitEnabled,
+            glossesVisible,
+            nextDial,
+            manualMinTarget,
+            nextState,
+            slyData,
+            null,
+            activePresetId
+          );
+          return { ok: true, result: { comfortDial: nextDial, polarity: nextPolarity, bodyLc: nextPal.bodyLc } };
         }
         case "website_restructure_block": {
           const enabled = Boolean(args.enabled);
           setClauseSplitEnabled(enabled);
-          pushRevision(name, enabled ? "Enabled verbatim clauses" : "Restored prose blocks", phenotype, enabled, glossesVisible);
+          pushRevision(
+            name,
+            enabled ? "Enabled verbatim clauses" : "Restored prose blocks",
+            phenotype,
+            enabled,
+            glossesVisible,
+            dialValue,
+            manualMinTarget,
+            galleryState,
+            slyData,
+            activeTileId,
+            activePresetId
+          );
           return { ok: true, result: { clauseSplitEnabled: enabled, verbatimValid: allClausesValid } };
         }
         case "website_expand_hit_targets": {
           const px = typeof args.minTargetPx === "number" ? Math.max(44, Math.min(64, Math.round(args.minTargetPx))) : 48;
           setManualMinTarget(px);
+          pushRevision(
+            name,
+            `Expanded hit targets to ${px}px`,
+            phenotype,
+            clauseSplitEnabled,
+            glossesVisible,
+            dialValue,
+            px,
+            galleryState,
+            slyData,
+            activeTileId,
+            activePresetId
+          );
           return { ok: true, result: { minTargetPx: px, fittsIdBits: calcFittsID(240, px) } };
         }
         case "website_mount_margin_gloss": {
           const visible = Boolean(args.visible);
           setGlossesVisible(visible);
-          pushRevision(name, visible ? "Mounted margin definitions" : "Hid margin definitions", phenotype, clauseSplitEnabled, visible);
+          pushRevision(
+            name,
+            visible ? "Mounted margin definitions" : "Hid margin definitions",
+            phenotype,
+            clauseSplitEnabled,
+            visible,
+            dialValue,
+            manualMinTarget,
+            galleryState,
+            slyData,
+            activeTileId,
+            activePresetId
+          );
           return { ok: true, result: { glossesVisible: visible, glossCount: activeDoc.jargonTerms.length } };
         }
         case "website_rollback_revision": {
@@ -556,6 +675,8 @@ export default function App() {
     },
     [
       activeDoc,
+      activePresetId,
+      activeTileId,
       adaptedTargetPx,
       allClausesValid,
       avgAdaptedClauseWords,
@@ -566,6 +687,7 @@ export default function App() {
       dialValue,
       galleryState,
       glossesVisible,
+      manualMinTarget,
       palette.bodyLc,
       phenotype,
       primaryHash,
@@ -1043,13 +1165,13 @@ export default function App() {
               max={100}
               value={dialValue}
               aria-label="Comfort dial"
-              onChange={(e) => setDialValue(Number(e.target.value))}
-              onPointerUp={() =>
-                pushRevision("comfort_dial", `Dial set to ${dialValue}%`, phenotype, clauseSplitEnabled, glossesVisible, dialValue, manualMinTarget)
-              }
-              onKeyUp={() =>
-                pushRevision("comfort_dial", `Dial set to ${dialValue}%`, phenotype, clauseSplitEnabled, glossesVisible, dialValue, manualMinTarget)
-              }
+              onChange={(e) => {
+                setDialValue(Number(e.target.value));
+                setPinnedPhenotype(null);
+                setActiveTileId(null);
+              }}
+              onPointerUp={commitDialRevision}
+              onKeyUp={commitDialRevision}
               className="rf-slider w-full"
             />
 
@@ -1139,7 +1261,23 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setClauseSplitEnabled((v) => !v)}
+                onClick={() => {
+                  const nextSplit = !clauseSplitEnabled;
+                  setClauseSplitEnabled(nextSplit);
+                  pushRevision(
+                    "clause_toggle",
+                    nextSplit ? "Enabled verbatim clauses" : "Restored prose blocks",
+                    phenotype,
+                    nextSplit,
+                    glossesVisible,
+                    dialValue,
+                    manualMinTarget,
+                    galleryState,
+                    slyData,
+                    activeTileId,
+                    activePresetId
+                  );
+                }}
                 className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-xs font-medium text-[#181a1f]"
               >
                 {clauseSplitEnabled ? "Collapse clauses" : "Split clauses"}
