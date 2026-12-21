@@ -25,3 +25,4 @@ Keep this file under 60 lines (gate warns above 80 lines; never delete the requi
 - [CP2-contracts] Extended `lib/contracts.ts`: `MutationRevision.{dialValue, manualMinTarget}`, `GalleryCandidate.isTopPick?`.
 - [CP2-stage1] Official `check_site.mjs --scripted-only` passed 3/3 live HTTPS origins (`reflow-host-a25.pages.dev`, `reflow-ergonomics-9gm.pages.dev`, `reflow-lexicon-d6r.pages.dev`).
 - [CP3-live] Live `verify-conformance.mjs` PASS (all 9 manifest/links/network CORS, `/api/byok/*` `401`, `/api/fedreg-body` `200`). Refreshed `docs/assets/{01-hero,02-workflow,03-result}.png` from live `https://reflow-host-a25.pages.dev` (`BROWSER_HOST_FACTS` verified, `1440x900`).
+- [live-recovery-contracts] Extended `lib/contracts.ts`: added `AgentErrorKind` and optional `AgentRunResult.{errorKind?, errorMessage?}` (preserving `fallbackUsed` backward-compatibility) for inline error recovery across source, peer, and agent flows.

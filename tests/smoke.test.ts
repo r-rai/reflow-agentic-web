@@ -19,7 +19,7 @@ import { splitIntoClauses } from "../lib/engines/clause-parser";
 import { sha256Hex, verifyClausePreservation } from "../lib/engines/verbatim-guard";
 import { resolveConsentDecision } from "../lib/runtime/consent";
 import { loadPeerNetwork } from "../lib/runtime/peer-loader";
-import { PROVIDER_PRESETS, stripReasoningTags } from "../lib/runtime/agent-loop";
+import { PROVIDER_PRESETS, runAgentTurn, stripReasoningTags } from "../lib/runtime/agent-loop";
 
 const seed = seedRaw as SeedDataset;
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -152,6 +152,112 @@ describe("Reflow offline smoke suite", () => {
     expect(timedOut.status).toBe("timeout");
     expect(timedOut.fallbackUsed).toBe(true);
     expect(timedOut.biometricBytesLeaked).toBe(0);
+    expect(timedOut.error).toContain("timed out");
+  });
+
+  it("propagates specific peer errors for blocked origins and HTTP failures", async () => {
+    const blocked = await loadPeerNetwork({
+      peerNetworkUrl: "https://untrusted-peer.example/ergonomics_peer",
+      allowedPeers: ["https://reflow-ergonomics.pages.dev"],
+      rawConsentDecision: "allow",
+      slyData: seed.kinematicsPresets[0].slyData,
+    });
+    expect(blocked.status).toBe("blocked");
+    expect(blocked.error).toContain("allowed_peers");
+    expect(blocked.biometricBytesLeaked).toBe(0);
+
+    const httpErrorFetch: typeof fetch = async () =>
+      new Response("Bad Gateway", { status: 502, statusText: "Bad Gateway" });
+
+    const httpFailed = await loadPeerNetwork({
+      peerNetworkUrl: "https://reflow-ergonomics.pages.dev/ergonomics_peer",
+      allowedPeers: ["https://reflow-ergonomics.pages.dev"],
+      rawConsentDecision: "allow",
+      slyData: seed.kinematicsPresets[0].slyData,
+      fetchImpl: httpErrorFetch,
+    });
+    expect(httpFailed.status).toBe("error");
+    expect(httpFailed.error).toContain("HTTP 502");
+    expect(httpFailed.fallbackUsed).toBe(true);
+    expect(httpFailed.biometricBytesLeaked).toBe(0);
+  });
+
+  it("classifies HTTP 401, 403, 429, 504, timeout, and network errors in runAgentTurn", async () => {
+    const baseParams = {
+      userMessage: "Inspect reading metrics",
+      apiKey: "demo-bearer-token-local",
+      baseUrl: "https://router.example/v1",
+      model: "demo-model",
+      slyData: seed.kinematicsPresets[0].slyData,
+      documentSummary: "2026-25756 (Short Position Reporting) — 4 paragraphs",
+      ergonomicsOrigin: "https://reflow-ergonomics.pages.dev",
+      lexiconOrigin: "https://reflow-lexicon.pages.dev",
+      executeAction: async () => ({ ok: true, result: {} }),
+      requestConsent: async () => "decline" as const,
+    };
+
+    const missingKey = await runAgentTurn({ ...baseParams, apiKey: "" });
+    expect(missingKey.errorKind).toBe("missing-key");
+    expect(missingKey.fallbackUsed).toBe(true);
+    expect(missingKey.reply).not.toContain("Error from tool:");
+
+    const httpCases: Array<{ status: number; expectedKind: string }> = [
+      { status: 401, expectedKind: "auth" },
+      { status: 403, expectedKind: "forbidden" },
+      { status: 429, expectedKind: "rate-limit" },
+      { status: 504, expectedKind: "server" },
+    ];
+
+    for (const { status, expectedKind } of httpCases) {
+      const mockFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith("/reflow_host.network.json")) {
+          return new Response("Not Found", { status: 404 });
+        }
+        return new Response(JSON.stringify({ error: `Simulated ${status}` }), { status });
+      };
+      const res = await runAgentTurn({ ...baseParams, fetchImpl: mockFetch });
+      expect(res.errorKind).toBe(expectedKind);
+      expect(res.errorMessage).toBeTruthy();
+      expect(res.fallbackUsed).toBe(true);
+      expect(res.reply).toBe(res.errorMessage);
+      expect(res.reply).not.toContain("Error from tool:");
+      expect(res.biometricBytesLeaked).toBe(0);
+    }
+
+    const abortFetch: typeof fetch = (input, init) => {
+      if (String(input).endsWith("/reflow_host.network.json")) {
+        return Promise.resolve(new Response("Not Found", { status: 404 }));
+      }
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          const e = new Error("Request aborted");
+          e.name = "AbortError";
+          reject(e);
+        });
+      });
+    };
+    const timedOut = await runAgentTurn({
+      ...baseParams,
+      timeoutMs: 30,
+      fetchImpl: abortFetch,
+    });
+    expect(timedOut.errorKind).toBe("timeout");
+    expect(timedOut.errorMessage).toContain("timed out");
+    expect(timedOut.fallbackUsed).toBe(true);
+    expect(timedOut.reply).not.toContain("Error from tool:");
+
+    const networkFetch: typeof fetch = async (input) => {
+      if (String(input).endsWith("/reflow_host.network.json")) {
+        return new Response("Not Found", { status: 404 });
+      }
+      throw new TypeError("Failed to fetch");
+    };
+    const netFailed = await runAgentTurn({ ...baseParams, fetchImpl: networkFetch });
+    expect(netFailed.errorKind).toBe("network");
+    expect(netFailed.errorMessage).toContain("Could not reach");
+    expect(netFailed.fallbackUsed).toBe(true);
+    expect(netFailed.reply).not.toContain("Error from tool:");
   });
 
   it("strips reasoning <think> tags and configures gemini-3.1-flash-lite preset", () => {

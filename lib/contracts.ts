@@ -166,6 +166,16 @@ export interface AgentMessage {
   timestamp: string;
 }
 
+export type AgentErrorKind =
+  | "missing-key"
+  | "auth"
+  | "forbidden"
+  | "rate-limit"
+  | "server"
+  | "timeout"
+  | "network"
+  | "unknown";
+
 export interface AgentRunResult {
   reply: string;
   toolCalls: Array<{
@@ -178,6 +188,8 @@ export interface AgentRunResult {
   biometricBytesLeaked: number;
   latencyMs: number;
   fallbackUsed: boolean;
+  errorKind?: AgentErrorKind;
+  errorMessage?: string;
 }
 
 export interface PeerLoadResult {

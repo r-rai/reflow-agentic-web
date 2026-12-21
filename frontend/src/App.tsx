@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import seedRaw from "@seed/demo-data.json";
 import type {
+  AgentErrorKind,
   AgentMessage,
   ConsentDecision,
   GalleryCandidate,
@@ -60,8 +61,13 @@ interface PendingConsent {
 export default function App() {
   const [documents, setDocuments] = useState<ReflowDocument[]>(seed.documents);
   const [activeDocId, setActiveDocId] = useState<string>(seed.documents[0].id);
-  const [sourceStatus, setSourceStatus] = useState<"Recorded Run" | "Live">("Recorded Run");
+  const [liveDocIds, setLiveDocIds] = useState<Record<string, boolean>>({});
+  const [peersLive, setPeersLive] = useState<boolean>(false);
+  const [agentLive, setAgentLive] = useState<boolean>(false);
   const [loadingLine, setLoadingLine] = useState<string | null>(null);
+  const [sourceBusy, setSourceBusy] = useState<boolean>(false);
+  const sourceBusyRef = useRef<boolean>(false);
+  const [sourceErrorByDoc, setSourceErrorByDoc] = useState<Record<string, string | null>>({});
 
   // Split curtain position (0..100%), compare mode (default side-by-side for zero clipping), and focused paragraph index
   const [curtainPct, setCurtainPct] = useState<number>(42);
@@ -102,6 +108,13 @@ export default function App() {
     () => documents.find((d) => d.id === activeDocId) ?? documents[0],
     [documents, activeDocId]
   );
+
+  const isRegulatoryDoc = activeDoc.source === "federal-register";
+  const activeSourceError = sourceErrorByDoc[activeDoc.id] ?? null;
+  const sourceStatus: "Recorded Run" | "Live" =
+    isRegulatoryDoc && (Boolean(liveDocIds[activeDoc.id]) || peersLive || agentLive)
+      ? "Live"
+      : "Recorded Run";
 
   const clauseBreakdowns = useMemo(
     () =>
@@ -242,20 +255,30 @@ export default function App() {
 
   // Cross-origin peer connection + consent modal
   const [pendingConsent, setPendingConsent] = useState<PendingConsent | null>(null);
+  const pendingConsentRef = useRef<PendingConsent | null>(null);
   const [peerResults, setPeerResults] = useState<PeerLoadResult[]>([]);
+  const [peersBusy, setPeersBusy] = useState<boolean>(false);
+  const peersBusyRef = useRef<boolean>(false);
+  const [retryingPeerOrigin, setRetryingPeerOrigin] = useState<string | null>(null);
   const [lastExportBrief, setLastExportBrief] = useState<string | null>(null);
 
   const requestConsent = useCallback((title: string, origin: string, detail: string) => {
+    if (pendingConsentRef.current) {
+      return Promise.resolve<ConsentDecision>("decline");
+    }
     return new Promise<ConsentDecision>((resolve) => {
-      setPendingConsent({
+      const entry: PendingConsent = {
         title,
         origin,
         detail,
         resolve: (decision) => {
+          pendingConsentRef.current = null;
           setPendingConsent(null);
           resolve(resolveConsentDecision(decision));
         },
-      });
+      };
+      pendingConsentRef.current = entry;
+      setPendingConsent(entry);
     });
   }, []);
 
@@ -270,41 +293,95 @@ export default function App() {
   }, [pendingConsent]);
 
   const connectPeers = async () => {
-    const anon = sanitizeKinematicsForPeer(slyData);
-    const preview = JSON.stringify(anon);
-    const decision = await requestConsent(
-      "Connect independent reading peers",
-      `${ERGONOMICS_ORIGIN}, ${LEXICON_ORIGIN}`,
-      `Sends anonymized band only (${preview.length} bytes). Zero biometric fields leave device.`
-    );
+    if (peersBusyRef.current || pendingConsentRef.current) return;
+    peersBusyRef.current = true;
+    setPeersBusy(true);
+    try {
+      const anon = sanitizeKinematicsForPeer(slyData);
+      const preview = JSON.stringify(anon);
+      const decision = await requestConsent(
+        "Connect independent reading peers",
+        `${ERGONOMICS_ORIGIN}, ${LEXICON_ORIGIN}`,
+        `Sends anonymized band only (${preview.length} bytes). Zero biometric fields leave device.`
+      );
 
-    setLoadingLine("Contacting cross-origin peers...");
-    const [ergRes, lexRes] = await Promise.all([
-      loadPeerNetwork({
-        peerNetworkUrl: `${ERGONOMICS_ORIGIN}/ergonomics_peer`,
-        allowedPeers: ALLOWED_PEERS,
-        rawConsentDecision: decision,
-        slyData,
-        timeoutMs: 10000,
-      }),
-      loadPeerNetwork({
-        peerNetworkUrl: `${LEXICON_ORIGIN}/lexicon_peer`,
-        allowedPeers: ALLOWED_PEERS,
-        rawConsentDecision: decision,
-        slyData,
-        timeoutMs: 10000,
-      }),
-    ]);
-    setPeerResults([ergRes, lexRes]);
-    if (ergRes.status === "loaded" || lexRes.status === "loaded") {
-      setSourceStatus("Live");
+      setLoadingLine("Contacting cross-origin peers...");
+      const [ergRes, lexRes] = await Promise.all([
+        loadPeerNetwork({
+          peerNetworkUrl: `${ERGONOMICS_ORIGIN}/ergonomics_peer`,
+          allowedPeers: ALLOWED_PEERS,
+          rawConsentDecision: decision,
+          slyData,
+          timeoutMs: 10000,
+        }),
+        loadPeerNetwork({
+          peerNetworkUrl: `${LEXICON_ORIGIN}/lexicon_peer`,
+          allowedPeers: ALLOWED_PEERS,
+          rawConsentDecision: decision,
+          slyData,
+          timeoutMs: 10000,
+        }),
+      ]);
+      const nextResults = [ergRes, lexRes];
+      setPeerResults(nextResults);
+      setPeersLive(nextResults.every((r) => r.status === "loaded"));
+    } finally {
+      setLoadingLine(null);
+      peersBusyRef.current = false;
+      setPeersBusy(false);
     }
-    setLoadingLine(null);
   };
 
-  // Live Federal Register fetch
+  const retryPeer = async (peer: PeerLoadResult) => {
+    if (peersBusyRef.current || pendingConsentRef.current) return;
+    peersBusyRef.current = true;
+    setPeersBusy(true);
+    setRetryingPeerOrigin(peer.origin);
+    try {
+      const networkName =
+        peer.networkName ||
+        (peer.origin === ERGONOMICS_ORIGIN ? "ergonomics_peer" : "lexicon_peer");
+      const anon = sanitizeKinematicsForPeer(slyData);
+      const preview = JSON.stringify(anon);
+      const decision = await requestConsent(
+        `Retry peer ${peer.origin.replace("https://", "")}`,
+        peer.origin,
+        `Sends anonymized band only (${preview.length} bytes). Zero biometric fields leave device.`
+      );
+
+      setLoadingLine(`Retrying peer ${peer.origin.replace("https://", "")}...`);
+      const res = await loadPeerNetwork({
+        peerNetworkUrl: `${peer.origin}/${networkName}`,
+        allowedPeers: ALLOWED_PEERS,
+        rawConsentDecision: decision,
+        slyData,
+        timeoutMs: 10000,
+      });
+      setPeerResults((prev) => {
+        const next = prev.some((p) => p.origin === res.origin)
+          ? prev.map((p) => (p.origin === res.origin ? res : p))
+          : [...prev, res];
+        setPeersLive(
+          ALLOWED_PEERS.every((orig) => next.some((r) => r.origin === orig && r.status === "loaded"))
+        );
+        return next;
+      });
+    } finally {
+      setLoadingLine(null);
+      setRetryingPeerOrigin(null);
+      peersBusyRef.current = false;
+      setPeersBusy(false);
+    }
+  };
+
+  // Live Federal Register fetch (restricted to federal-register documents)
   const fetchLiveFedReg = async () => {
-    const docNum = activeDoc.source === "federal-register" ? activeDoc.documentNumber : "2026-25756";
+    if (activeDoc.source !== "federal-register" || sourceBusyRef.current) return;
+    const targetDocId = activeDoc.id;
+    const docNum = activeDoc.documentNumber;
+    sourceBusyRef.current = true;
+    setSourceBusy(true);
+    setSourceErrorByDoc((prev) => ({ ...prev, [targetDocId]: null }));
     setLoadingLine(`Fetching live Federal Register rule ${docNum}...`);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 10000);
@@ -312,25 +389,55 @@ export default function App() {
       const res = await fetch(`/api/fedreg-body?doc=${encodeURIComponent(docNum)}`, {
         signal: ctrl.signal,
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        let detail = "";
+        try {
+          const body = (await res.json()) as { error?: string };
+          if (body?.error) detail = ` (${body.error})`;
+        } catch {
+          // ignore non-JSON error body
+        }
+        setLiveDocIds((prev) => ({ ...prev, [targetDocId]: false }));
+        setSourceErrorByDoc((prev) => ({
+          ...prev,
+          [targetDocId]: `Could not refresh Federal Register rule ${docNum}: server returned HTTP ${res.status}${detail}. Showing the recorded copy.`,
+        }));
+        return;
+      }
       const liveDoc = (await res.json()) as Partial<ReflowDocument>;
       if (liveDoc.paragraphs && liveDoc.paragraphs.length > 0) {
         setDocuments((prev) =>
           prev.map((d) =>
-            d.documentNumber === docNum
+            d.id === targetDocId
               ? { ...d, paragraphs: liveDoc.paragraphs!.slice(0, 4) }
               : d
           )
         );
-        setSourceStatus("Live");
+        setLiveDocIds((prev) => ({ ...prev, [targetDocId]: true }));
+        setSourceErrorByDoc((prev) => ({ ...prev, [targetDocId]: null }));
       } else {
-        setSourceStatus("Recorded Run");
+        setLiveDocIds((prev) => ({ ...prev, [targetDocId]: false }));
+        setSourceErrorByDoc((prev) => ({
+          ...prev,
+          [targetDocId]: `Federal Register rule ${docNum} returned zero paragraphs. Showing the recorded copy.`,
+        }));
       }
-    } catch {
-      setSourceStatus("Recorded Run");
+    } catch (err) {
+      const isAbort =
+        (err instanceof Error && err.name === "AbortError") ||
+        String(err).toLowerCase().includes("abort");
+      setLiveDocIds((prev) => ({ ...prev, [targetDocId]: false }));
+      setSourceErrorByDoc((prev) => ({
+        ...prev,
+        [targetDocId]: isAbort
+          ? `Live refresh for rule ${docNum} timed out after 10 seconds. Showing the recorded copy.`
+          : `Could not reach /api/fedreg-body for rule ${docNum}. Check your connection and retry.`,
+      }));
     } finally {
       clearTimeout(timer);
       setLoadingLine(null);
+      sourceBusyRef.current = false;
+      setSourceBusy(false);
     }
   };
 
@@ -404,6 +511,11 @@ export default function App() {
   );
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([]);
   const [agentBusy, setAgentBusy] = useState<boolean>(false);
+  const [lastAgentPrompt, setLastAgentPrompt] = useState<string | null>(null);
+  const [lastAgentError, setLastAgentError] = useState<{
+    kind: AgentErrorKind;
+    message: string;
+  } | null>(null);
 
   const activePreset = useMemo(
     () => detectPresetFromKey(apiKey, selectedPresetId),
@@ -577,10 +689,33 @@ export default function App() {
     ]
   );
 
-  const handleSendAgent = async () => {
-    const text = agentInput.trim();
+  const formatAgentErrorStatus = (kind: AgentErrorKind): string => {
+    switch (kind) {
+      case "missing-key":
+        return "Recorded Run · No API key saved (enter a key above to run live turns)";
+      case "auth":
+        return "API key rejected (HTTP 401) · Check your key and retry";
+      case "forbidden":
+        return "Access denied (HTTP 403) · Check key permissions or model";
+      case "rate-limit":
+        return "Rate limited (HTTP 429) · Wait a moment or switch models, then retry";
+      case "server":
+        return "Provider error (5xx) · Upstream service temporarily unavailable";
+      case "timeout":
+        return "Model request timed out · Retry or choose a faster model";
+      case "network":
+        return "Network error · Could not reach the model endpoint";
+      default:
+        return "Model request failed · Check provider settings and retry";
+    }
+  };
+
+  const handleSendAgent = async (overridePrompt?: string) => {
+    const text = (overridePrompt ?? agentInput).trim();
     if (!text || agentBusy) return;
-    setAgentInput("");
+    if (overridePrompt === undefined) setAgentInput("");
+    setLastAgentPrompt(text);
+    setLastAgentError(null);
     setAgentBusy(true);
     const userMsg: AgentMessage = {
       id: `u-${Date.now()}`,
@@ -605,7 +740,16 @@ export default function App() {
       onStatus: setAgentStatus,
     });
 
-    if (!result.fallbackUsed) setSourceStatus("Live");
+    if (!result.fallbackUsed) {
+      setAgentLive(true);
+      setLastAgentError(null);
+    } else if (result.errorKind) {
+      setLastAgentError({
+        kind: result.errorKind,
+        message: result.errorMessage ?? result.reply,
+      });
+    }
+
     setAgentMessages((prev) => [
       ...prev,
       {
@@ -617,8 +761,10 @@ export default function App() {
       },
     ]);
     setAgentStatus(
-      result.fallbackUsed
-        ? "Recorded Run (no live key or router unreachable)"
+      result.errorKind
+        ? formatAgentErrorStatus(result.errorKind)
+        : result.fallbackUsed
+        ? "Model request did not complete · Retry below"
         : `Completed in ${result.latencyMs}ms · 0 bytes biometric leaked`
     );
     setAgentBusy(false);
@@ -660,9 +806,18 @@ export default function App() {
             <button
               type="button"
               onClick={fetchLiveFedReg}
-              className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-sm font-medium text-[#181a1f] transition hover:border-[#1d4ed8] hover:text-[#1d4ed8]"
+              disabled={!isRegulatoryDoc || sourceBusy}
+              aria-busy={sourceBusy}
+              title={
+                !isRegulatoryDoc
+                  ? "Live refresh applies only to Federal Register rules"
+                  : sourceBusy
+                  ? "Refreshing source..."
+                  : "Fetch latest verbatim text from Federal Register"
+              }
+              className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-sm font-medium text-[#181a1f] transition hover:border-[#1d4ed8] hover:text-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-[#cfc9bc] disabled:hover:text-[#181a1f]"
             >
-              Refresh source
+              {sourceBusy ? "Refreshing…" : "Refresh source"}
             </button>
             <span
               className={`rounded-full border px-2.5 py-1 text-xs font-medium rf-tabular ${
@@ -675,11 +830,32 @@ export default function App() {
             </span>
           </div>
         </div>
-        {loadingLine && (
+        {loadingLine ? (
           <div className="border-t border-[#e8e3d9] bg-white px-4 py-1.5 text-center text-xs text-[#4b5262] sm:px-6">
             {loadingLine}
           </div>
-        )}
+        ) : !isRegulatoryDoc ? (
+          <div className="border-t border-[#e8e3d9] bg-white px-4 py-1.5 text-center text-xs text-[#4b5262] sm:px-6">
+            Live refresh applies only to Federal Register rules; this {activeDoc.source === "wikipedia" ? "Wikipedia" : "reference"} article remains in Recorded Run mode.
+          </div>
+        ) : activeSourceError ? (
+          <div
+            role="alert"
+            className="border-t border-[#b91c1c]/20 bg-[#fef2f2] px-4 py-2 text-xs text-[#991b1b] sm:px-6"
+          >
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+              <span>{activeSourceError}</span>
+              <button
+                type="button"
+                onClick={fetchLiveFedReg}
+                disabled={sourceBusy}
+                className="rounded-md border border-[#b91c1c]/40 bg-white px-2.5 py-1 text-xs font-medium text-[#991b1b] transition hover:bg-[#b91c1c] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+        ) : null}
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
@@ -1126,9 +1302,11 @@ export default function App() {
               <button
                 type="button"
                 onClick={connectPeers}
-                className="rounded-lg border border-[#1d4ed8] bg-[#1d4ed8] px-3 py-2 text-xs font-medium text-white hover:bg-[#1e40af]"
+                disabled={peersBusy || Boolean(pendingConsent)}
+                aria-busy={peersBusy}
+                className="rounded-lg border border-[#1d4ed8] bg-[#1d4ed8] px-3 py-2 text-xs font-medium text-white hover:bg-[#1e40af] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Connect peers
+                {peersBusy ? "Connecting peers…" : "Connect peers"}
               </button>
               <button
                 type="button"
@@ -1179,23 +1357,51 @@ export default function App() {
 
             {peerResults.length > 0 && (
               <div className="space-y-1.5 text-xs">
-                {peerResults.map((pr) => (
-                  <div
-                    key={pr.origin}
-                    className="flex items-center justify-between rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] px-3 py-2"
-                  >
-                    <span className="truncate font-medium text-[#181a1f]">
-                      {pr.origin.replace("https://", "")}
-                    </span>
-                    <span
-                      className={`ml-2 font-medium rf-tabular ${
-                        pr.status === "loaded" ? "text-[#15803d]" : "text-[#b45309]"
-                      }`}
+                {peerResults.some((r) => r.status === "loaded") &&
+                  peerResults.some((r) => r.status !== "loaded") && (
+                    <div className="rounded-lg border border-[#b45309]/30 bg-[#b45309]/5 px-3 py-2 text-xs text-[#92400e]">
+                      Partial peer connection: {peerResults.filter((r) => r.status === "loaded").length} of{" "}
+                      {peerResults.length} peers loaded. Retry the failed peer below to reach Live status.
+                    </div>
+                  )}
+                {peerResults.map((pr) => {
+                  const isLoaded = pr.status === "loaded";
+                  const isRetrying = retryingPeerOrigin === pr.origin;
+                  return (
+                    <div
+                      key={pr.origin}
+                      className="rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] px-3 py-2"
                     >
-                      {pr.status} · {pr.biometricBytesLeaked}B leaked
-                    </span>
-                  </div>
-                ))}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-medium text-[#181a1f]">
+                          {pr.origin.replace("https://", "")}
+                        </span>
+                        <span
+                          className={`ml-2 shrink-0 font-medium rf-tabular ${
+                            isLoaded ? "text-[#15803d]" : "text-[#b45309]"
+                          }`}
+                        >
+                          {pr.status} · {pr.biometricBytesLeaked}B leaked
+                        </span>
+                      </div>
+                      {!isLoaded && (
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#e5e0d5] pt-1.5">
+                          <span className="text-[11px] text-[#991b1b]">
+                            {pr.error || `Peer connection failed (${pr.status}).`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => retryPeer(pr)}
+                            disabled={peersBusy || Boolean(pendingConsent)}
+                            className="rounded-md border border-[#cfc9bc] bg-white px-2.5 py-1 text-[11px] font-medium text-[#181a1f] transition hover:border-[#1d4ed8] hover:text-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {isRetrying ? "Retrying…" : "Retry"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1358,6 +1564,29 @@ export default function App() {
               {agentStatus}
             </div>
 
+            {lastAgentError && (
+              <div
+                role="alert"
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                  lastAgentError.kind === "missing-key"
+                    ? "border-[#b45309]/30 bg-[#b45309]/5 text-[#92400e]"
+                    : "border-[#b91c1c]/30 bg-[#fef2f2] text-[#991b1b]"
+                }`}
+              >
+                <span>{lastAgentError.message}</span>
+                {lastAgentPrompt && (
+                  <button
+                    type="button"
+                    onClick={() => handleSendAgent(lastAgentPrompt)}
+                    disabled={agentBusy}
+                    className="shrink-0 rounded-md border border-current/30 bg-white px-2.5 py-1 text-xs font-medium transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Retry last prompt
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="ns-action-list flex flex-wrap gap-2 text-[11px] text-[#4b5262]">
               {REFLOW_SITE_ACTIONS.map((a) => (
                 <span key={a.name} className="rounded border border-[#e5e0d5] bg-[#f9f7f2] px-2 py-0.5">
@@ -1384,7 +1613,7 @@ export default function App() {
               />
               <button
                 type="button"
-                onClick={handleSendAgent}
+                onClick={() => handleSendAgent()}
                 disabled={agentBusy}
                 data-agent-check="send"
                 className="rounded-lg bg-[#1d4ed8] px-4 py-2 text-sm font-medium text-white hover:bg-[#1e40af] disabled:opacity-50"
