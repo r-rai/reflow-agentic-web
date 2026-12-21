@@ -2,6 +2,7 @@
 // Supports direct browser-CORS BYOK providers (Otari, OpenRouter, OpenAI) and
 // Spec §4 same-origin passthrough proxy routes (/api/byok/minimax, /api/byok/gemini).
 import type {
+  AgentErrorKind,
   AgentRunResult,
   ConsentDecision,
   PrivateKinematicsSlyData,
@@ -186,6 +187,75 @@ interface ChatCompletionResponse {
   }>;
 }
 
+function classifyHttpStatusError(status: number): { errorKind: AgentErrorKind; errorMessage: string } {
+  if (status === 401) {
+    return {
+      errorKind: "auth",
+      errorMessage:
+        "Authentication failed (HTTP 401). Check that your saved API key is valid for this provider, then retry.",
+    };
+  }
+  if (status === 403) {
+    return {
+      errorKind: "forbidden",
+      errorMessage:
+        "Access denied (HTTP 403). Your API key may lack permission for this model or endpoint. Check provider settings and retry.",
+    };
+  }
+  if (status === 429) {
+    return {
+      errorKind: "rate-limit",
+      errorMessage:
+        "Rate limit reached (HTTP 429). Wait a moment or switch to another model/provider, then retry.",
+    };
+  }
+  if (status >= 500 && status <= 599) {
+    return {
+      errorKind: "server",
+      errorMessage:
+        `Model provider returned a server error (HTTP ${status}). The upstream service may be temporarily unavailable; retry shortly.`,
+    };
+  }
+  return {
+    errorKind: "unknown",
+    errorMessage:
+      `Model request failed (HTTP ${status}). Verify your model name and provider settings, then retry.`,
+  };
+}
+
+function classifyThrownError(err: unknown, timeoutMs: number): { errorKind: AgentErrorKind; errorMessage: string } {
+  const isAbort =
+    (err instanceof Error && err.name === "AbortError") ||
+    String(err).toLowerCase().includes("abort");
+  if (isAbort) {
+    const secs = Math.max(1, Math.round(timeoutMs / 1000));
+    return {
+      errorKind: "timeout",
+      errorMessage:
+        `Model request timed out after ${secs} seconds. Retry the prompt or switch to a faster model.`,
+    };
+  }
+  const msgLower = String(err).toLowerCase();
+  const isNetwork =
+    err instanceof TypeError ||
+    msgLower.includes("failed to fetch") ||
+    msgLower.includes("network") ||
+    msgLower.includes("econnrefused") ||
+    msgLower.includes("enotfound");
+  if (isNetwork) {
+    return {
+      errorKind: "network",
+      errorMessage:
+        "Could not reach the model endpoint. Check your network connection or provider URL, then retry.",
+    };
+  }
+  return {
+    errorKind: "unknown",
+    errorMessage:
+      "Model request failed unexpectedly. Check your provider settings and try again.",
+  };
+}
+
 export async function runAgentTurn(params: AgentLoopParams): Promise<AgentRunResult> {
   const started = Date.now();
   const fetchFn = params.fetchImpl ?? fetch;
@@ -195,14 +265,17 @@ export async function runAgentTurn(params: AgentLoopParams): Promise<AgentRunRes
   const contactedOrigins: string[] = [];
 
   if (!params.apiKey.trim()) {
+    const missingKeyMessage =
+      "No API key is saved yet. The interactive reading surface still works offline in Recorded Run mode; enter a key in AI model settings to run a live model turn.";
     return {
-      reply:
-        "No API key is saved yet. The interactive reading surface still works offline in Recorded Run mode; enter a key in AI model settings to run a live model turn.",
+      reply: missingKeyMessage,
       toolCalls: [],
       contactedOrigins: [],
       biometricBytesLeaked: 0,
       latencyMs: Date.now() - started,
       fallbackUsed: true,
+      errorKind: "missing-key",
+      errorMessage: missingKeyMessage,
     };
   }
 
@@ -296,18 +369,30 @@ export async function runAgentTurn(params: AgentLoopParams): Promise<AgentRunRes
         signal: ctrl.signal,
       });
       if (!res.ok) {
-        const errText = (await res.text()).slice(0, 240);
-        throw new Error(`Model router returned HTTP ${res.status}: ${errText}`);
+        const classified = classifyHttpStatusError(res.status);
+        return {
+          reply: classified.errorMessage,
+          toolCalls: toolCallsLog,
+          contactedOrigins,
+          biometricBytesLeaked: totalLeakedBytes,
+          latencyMs: Date.now() - started,
+          fallbackUsed: true,
+          errorKind: classified.errorKind,
+          errorMessage: classified.errorMessage,
+        };
       }
       data = (await res.json()) as ChatCompletionResponse;
     } catch (err) {
+      const classified = classifyThrownError(err, timeoutMs);
       return {
-        reply: `Error from tool: ${String(err)}`,
+        reply: classified.errorMessage,
         toolCalls: toolCallsLog,
         contactedOrigins,
         biometricBytesLeaked: totalLeakedBytes,
         latencyMs: Date.now() - started,
         fallbackUsed: true,
+        errorKind: classified.errorKind,
+        errorMessage: classified.errorMessage,
       };
     } finally {
       clearTimeout(timer);
