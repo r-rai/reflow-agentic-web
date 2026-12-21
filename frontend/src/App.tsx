@@ -62,10 +62,13 @@ export default function App() {
   const [activeDocId, setActiveDocId] = useState<string>(seed.documents[0].id);
   const [sourceStatus, setSourceStatus] = useState<"Recorded Run" | "Live">("Recorded Run");
   const [loadingLine, setLoadingLine] = useState<string | null>(null);
+  const [fedRegQuery, setFedRegQuery] = useState<string>("");
+  const [fedRegError, setFedRegError] = useState<string | null>(null);
+  const [fedRegLoading, setFedRegLoading] = useState<boolean>(false);
 
-  // Split curtain position (0..100%), compare mode (default side-by-side for zero clipping), and focused paragraph index
+  // Split curtain position (0..100%), view mode (default single-pane focus reading), and focused paragraph index
   const [curtainPct, setCurtainPct] = useState<number>(42);
-  const [compareMode, setCompareMode] = useState<"curtain" | "side-by-side">("side-by-side");
+  const [compareMode, setCompareMode] = useState<"focus" | "side-by-side" | "curtain">("focus");
   const [focusedParaIdx, setFocusedParaIdx] = useState<number>(0);
   const [activeTileId, setActiveTileId] = useState<string | null>(null);
   const curtainRef = useRef<HTMLDivElement | null>(null);
@@ -334,6 +337,146 @@ export default function App() {
     }
   };
 
+  // Header Federal Register rule lookup (YYYY-NNNNN or YYYY-NNNNNN)
+  const handleFedRegLookup = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const trimmed = fedRegQuery.trim();
+    if (!/^\d{4}-\d{5,6}$/.test(trimmed)) {
+      setFedRegError("Enter a valid Federal Register number (YYYY-NNNNN or YYYY-NNNNNN, e.g. 2026-25756).");
+      return;
+    }
+    setFedRegError(null);
+    setFedRegLoading(true);
+    setLoadingLine(`Loading Federal Register rule ${trimmed}...`);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      const res = await fetch(`/api/fedreg-body?doc=${encodeURIComponent(trimmed)}`, {
+        signal: ctrl.signal,
+      });
+      if (!res.ok) {
+        let errMsg = `Could not load Federal Register rule ${trimmed} (HTTP ${res.status}).`;
+        try {
+          const payload = (await res.json()) as { error?: string };
+          if (payload?.error) errMsg = payload.error;
+        } catch {
+          // ignore non-JSON error body
+        }
+        setFedRegError(errMsg);
+        return;
+      }
+      const liveDoc = (await res.json()) as Partial<ReflowDocument>;
+      if (!Array.isArray(liveDoc.paragraphs) || liveDoc.paragraphs.length === 0) {
+        setFedRegError(`Rule ${trimmed} returned no readable paragraphs.`);
+        return;
+      }
+      const docNumber = liveDoc.documentNumber || trimmed;
+      const docId = liveDoc.id || `fedreg-${docNumber}`;
+      const existingDoc = documents.find(
+        (d) => d.documentNumber === docNumber || d.id === docId
+      );
+      const targetId = existingDoc ? existingDoc.id : docId;
+      const incomingJargon = Array.isArray(liveDoc.jargonTerms) ? liveDoc.jargonTerms : [];
+
+      setDocuments((prev) => {
+        const idx = prev.findIndex((d) => d.documentNumber === docNumber || d.id === docId);
+        if (idx >= 0) {
+          const existing = prev[idx];
+          const updated: ReflowDocument = {
+            ...existing,
+            id: existing.id,
+            source: "federal-register",
+            documentNumber: docNumber,
+            title: liveDoc.title || existing.title,
+            agencyOrDomain: liveDoc.agencyOrDomain || existing.agencyOrDomain,
+            publishedDate: liveDoc.publishedDate || existing.publishedDate,
+            commentCloseDate: liveDoc.commentCloseDate ?? existing.commentCloseDate,
+            sourceUrl: liveDoc.sourceUrl || existing.sourceUrl,
+            paragraphs: liveDoc.paragraphs!.slice(0, 5),
+            jargonTerms: Array.isArray(liveDoc.jargonTerms)
+              ? liveDoc.jargonTerms
+              : existing.jargonTerms ?? [],
+          };
+          return prev.map((d, i) => (i === idx ? updated : d));
+        }
+        const created: ReflowDocument = {
+          id: docId,
+          source: "federal-register",
+          documentNumber: docNumber,
+          title: liveDoc.title || `Federal Register Rule ${docNumber}`,
+          agencyOrDomain: liveDoc.agencyOrDomain || "Federal Register",
+          publishedDate: liveDoc.publishedDate || "",
+          commentCloseDate: liveDoc.commentCloseDate ?? null,
+          sourceUrl:
+            liveDoc.sourceUrl ||
+            `https://www.federalregister.gov/d/${encodeURIComponent(docNumber)}`,
+          paragraphs: liveDoc.paragraphs!.slice(0, 5),
+          jargonTerms: incomingJargon,
+        };
+        return [...prev, created];
+      });
+
+      setActiveDocId(targetId);
+      setFocusedParaIdx(0);
+      setTamperCheck(null);
+      setSourceStatus("Live");
+      setFedRegQuery("");
+    } catch {
+      setFedRegError(`Could not reach Federal Register service for rule ${trimmed}.`);
+    } finally {
+      clearTimeout(timer);
+      setFedRegLoading(false);
+      setLoadingLine(null);
+    }
+  };
+
+  // Standalone theme polarity switch (decoupled from applyPreset; preserves slyData, dialValue, manualMinTarget)
+  const selectPolarity = (nextPolarity: PolarityMode) => {
+    if (galleryState.polarity === nextPolarity) return;
+    const nextState: GalleryState = { ...galleryState, polarity: nextPolarity };
+    setGalleryState(nextState);
+    const nextPheno = projectComfortDial(nextState, dialValue / 100);
+    pushRevision(
+      "polarity_change",
+      `Switched theme to ${nextPolarity}`,
+      nextPheno,
+      clauseSplitEnabled,
+      glossesVisible,
+      dialValue,
+      manualMinTarget
+    );
+  };
+
+  // Toggle margin definitions sidebar with reversible revision entry
+  const toggleGlosses = () => {
+    const nextGlosses = !glossesVisible;
+    setGlossesVisible(nextGlosses);
+    pushRevision(
+      "margin_definitions",
+      nextGlosses ? "Showed margin definitions" : "Hid margin definitions",
+      phenotype,
+      clauseSplitEnabled,
+      nextGlosses,
+      dialValue,
+      manualMinTarget
+    );
+  };
+
+  // Toggle clause splitting with reversible revision entry
+  const toggleClauseSplit = () => {
+    const nextSplit = !clauseSplitEnabled;
+    setClauseSplitEnabled(nextSplit);
+    pushRevision(
+      "clause_split",
+      nextSplit ? "Split clauses" : "Collapsed clauses",
+      phenotype,
+      nextSplit,
+      glossesVisible,
+      dialValue,
+      manualMinTarget
+    );
+  };
+
   // Apply Reading Strain preset
   const applyPreset = (presetId: string) => {
     const preset = seed.kinematicsPresets.find((p) => p.id === presetId);
@@ -486,7 +629,7 @@ export default function App() {
           const nextState = { ...galleryState, polarity: nextPolarity };
           setGalleryState(nextState);
           const nextPheno = projectComfortDial(nextState, nextDial / 100);
-          pushRevision(name, `Set comfort ${nextDial}, ${nextPolarity}`, nextPheno, clauseSplitEnabled, glossesVisible);
+          pushRevision(name, `Set comfort ${nextDial}, ${nextPolarity}`, nextPheno, clauseSplitEnabled, glossesVisible, nextDial, manualMinTarget);
           return { ok: true, result: { comfortDial: nextDial, polarity: nextPolarity, bodyLc: palette.bodyLc } };
         }
         case "website_restructure_block": {
@@ -648,6 +791,7 @@ export default function App() {
                 setActiveDocId(e.target.value);
                 setFocusedParaIdx(0);
                 setTamperCheck(null);
+                setFedRegError(null);
               }}
               className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-sm text-[#181a1f] focus:border-[#1d4ed8] focus:outline-none"
             >
@@ -657,6 +801,30 @@ export default function App() {
                 </option>
               ))}
             </select>
+            <form onSubmit={handleFedRegLookup} className="flex items-center gap-1.5" noValidate>
+              <label htmlFor="fedreg-lookup-input" className="sr-only">
+                Federal Register rule number
+              </label>
+              <input
+                id="fedreg-lookup-input"
+                type="text"
+                value={fedRegQuery}
+                onChange={(e) => {
+                  setFedRegQuery(e.target.value);
+                  if (fedRegError) setFedRegError(null);
+                }}
+                placeholder="Rule # 2026-25756"
+                aria-invalid={fedRegError ? "true" : "false"}
+                className="w-44 rounded-lg border border-[#cfc9bc] bg-white px-2.5 py-2 text-sm text-[#181a1f] placeholder:text-[#6b7280] focus:border-[#1d4ed8] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={fedRegLoading}
+                className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-sm font-medium text-[#181a1f] transition hover:border-[#1d4ed8] hover:text-[#1d4ed8] disabled:opacity-50"
+              >
+                {fedRegLoading ? "Loading..." : "Load rule"}
+              </button>
+            </form>
             <button
               type="button"
               onClick={fetchLiveFedReg}
@@ -675,6 +843,14 @@ export default function App() {
             </span>
           </div>
         </div>
+        {fedRegError && (
+          <div
+            role="alert"
+            className="border-t border-[#b91c1c]/25 bg-[#b91c1c]/5 px-4 py-2 text-center text-xs font-medium text-[#b91c1c] sm:px-6"
+          >
+            {fedRegError}
+          </div>
+        )}
         {loadingLine && (
           <div className="border-t border-[#e8e3d9] bg-white px-4 py-1.5 text-center text-xs text-[#4b5262] sm:px-6">
             {loadingLine}
@@ -707,11 +883,17 @@ export default function App() {
           </div>
         </section>
 
-        {/* Bright Hero: Draggable Original / Adapted Split Curtain + Unclipped Margin Definitions */}
-        <section aria-label="Original and adapted reading comparison" className="space-y-2.5">
+        {/* Primary Reading Surface: Single-Pane Focus Mode + Opt-In Comparison Views */}
+        <section aria-label="Reading workspace" className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[#4b5262]">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span>{compareMode === "curtain" ? `Drag divider (${curtainPct}%)` : "Aligned comparison"}</span>
+              <span>
+                {compareMode === "focus"
+                  ? "Focus reading"
+                  : compareMode === "curtain"
+                  ? `Drag divider (${curtainPct}%)`
+                  : "Aligned comparison"}
+              </span>
               {compareMode === "curtain" && clauseBreakdowns.length > 1 && (
                 <div className="ml-2 flex items-center gap-1" role="tablist" aria-label="Focus paragraph in curtain">
                   {clauseBreakdowns.map((_, idx) => (
@@ -733,20 +915,22 @@ export default function App() {
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-1 rounded-lg border border-[#d6d0c4] bg-white p-0.5">
+            <div className="flex items-center gap-1 rounded-lg border border-[#d6d0c4] bg-white p-0.5" role="group" aria-label="Reading view mode">
               <button
                 type="button"
-                onClick={() => setCompareMode("curtain")}
+                aria-pressed={compareMode === "focus"}
+                onClick={() => setCompareMode("focus")}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
-                  compareMode === "curtain"
+                  compareMode === "focus"
                     ? "bg-[#1d4ed8] text-white"
                     : "text-[#4b5262] hover:text-[#181a1f]"
                 }`}
               >
-                Split curtain
+                Focus
               </button>
               <button
                 type="button"
+                aria-pressed={compareMode === "side-by-side"}
                 onClick={() => setCompareMode("side-by-side")}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
                   compareMode === "side-by-side"
@@ -755,6 +939,18 @@ export default function App() {
                 }`}
               >
                 Side by side
+              </button>
+              <button
+                type="button"
+                aria-pressed={compareMode === "curtain"}
+                onClick={() => setCompareMode("curtain")}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                  compareMode === "curtain"
+                    ? "bg-[#1d4ed8] text-white"
+                    : "text-[#4b5262] hover:text-[#181a1f]"
+                }`}
+              >
+                Split curtain
               </button>
             </div>
           </div>
@@ -765,7 +961,60 @@ export default function App() {
           >
             {/* Primary Reading Surface (never slices margin definitions) */}
             <div className="min-w-0 space-y-4">
-              {compareMode === "curtain" ? (
+              {compareMode === "focus" ? (
+                /* Single-pane Focus reading layout (zero dense original prose) */
+                <div
+                  className="rf-adapted-prose rounded-xl border p-5 shadow-xs sm:p-7"
+                  style={{ borderColor: palette.borderHex }}
+                >
+                  <div className="space-y-6">
+                    {clauseBreakdowns.map(({ paragraph, clauses }) => (
+                      <article
+                        key={paragraph.id}
+                        className="rf-adapted-measure space-y-2"
+                      >
+                        {clauseSplitEnabled ? (
+                          <div className="space-y-1.5">
+                            {clauses.map((node) => (
+                              <p
+                                key={node.id}
+                                className="rf-serif m-0 rounded-md px-2 py-0.5 transition-colors"
+                                style={{
+                                  marginLeft: `${node.depth * phenotype.clauseIndentPx}px`,
+                                  borderLeft:
+                                    node.depth > 0 ? `2px solid ${palette.accentHex}33` : "none",
+                                  paddingLeft: node.depth > 0 ? "12px" : "0px",
+                                }}
+                              >
+                                {node.text}
+                              </p>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="rf-serif m-0">{paragraph.text}</p>
+                        )}
+                        {paragraph.citations.length > 0 && (
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {paragraph.citations.map((cite) => (
+                              <span
+                                key={cite}
+                                className="inline-flex items-center rounded-md border px-2.5 text-xs font-medium"
+                                style={{
+                                  minHeight: "var(--rf-target-min)",
+                                  borderColor: palette.borderHex,
+                                  color: palette.mutedHex,
+                                }}
+                              >
+                                {cite}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              ) : compareMode === "curtain" ? (
                 (() => {
                   const safeIdx = Math.min(focusedParaIdx, Math.max(0, clauseBreakdowns.length - 1));
                   const focused = clauseBreakdowns[safeIdx];
@@ -1000,25 +1249,31 @@ export default function App() {
                 >
                   Margin definitions
                 </h3>
-                {activeDoc.jargonTerms.map((g) => (
-                  <div key={g.term} className="space-y-1 border-t pt-2.5 text-xs leading-relaxed first:border-t-0 first:pt-0" style={{ borderColor: palette.borderHex }}>
-                    <a
-                      href={g.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center font-semibold underline underline-offset-2"
-                      style={{
-                        minHeight: "var(--rf-target-min)",
-                        color: palette.accentHex,
-                      }}
-                    >
-                      {g.term}
-                    </a>
-                    <p className="m-0" style={{ color: palette.mutedHex }}>
-                      {g.definition}
-                    </p>
-                  </div>
-                ))}
+                {activeDoc.jargonTerms.length === 0 ? (
+                  <p className="m-0 text-xs leading-relaxed" style={{ color: palette.mutedHex }}>
+                    No margin definitions available for this document.
+                  </p>
+                ) : (
+                  activeDoc.jargonTerms.map((g) => (
+                    <div key={g.term} className="space-y-1 border-t pt-2.5 text-xs leading-relaxed first:border-t-0 first:pt-0" style={{ borderColor: palette.borderHex }}>
+                      <a
+                        href={g.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center font-semibold underline underline-offset-2"
+                        style={{
+                          minHeight: "var(--rf-target-min)",
+                          color: palette.accentHex,
+                        }}
+                      >
+                        {g.term}
+                      </a>
+                      <p className="m-0" style={{ color: palette.mutedHex }}>
+                        {g.definition}
+                      </p>
+                    </div>
+                  ))
+                )}
               </aside>
             )}
           </div>
@@ -1074,11 +1329,12 @@ export default function App() {
                   >
                     <div className="flex items-baseline justify-between gap-1">
                       <span
-                        className="rf-serif font-semibold leading-none"
+                        className="rf-serif rounded px-1.5 py-0.5 font-semibold leading-none"
                         style={{
                           fontSize: `${swatchSize}px`,
                           letterSpacing: `${tile.phenotype.letterSpacingEm}em`,
                           color: swatchPal.textHex,
+                          backgroundColor: swatchPal.bgHex,
                         }}
                       >
                         Aa
@@ -1099,48 +1355,76 @@ export default function App() {
 
           <div className="space-y-4 rounded-xl border border-[#dfdbd2] bg-white p-5">
             <div>
-              <h3 className="text-sm font-semibold text-[#181a1f]">Reading strain & checks</h3>
+              <h3 className="text-sm font-semibold text-[#181a1f]">Reading controls</h3>
               <p className="text-xs text-[#4b5262]">
-                Test how the page reshapes locally and refuses altered legal text
+                Adjust strain presets, theme polarity, clause structure, and margin definitions locally
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              {seed.kinematicsPresets.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => applyPreset(preset.id)}
-                  className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
-                    activePresetId === preset.id
-                      ? "border-[#1d4ed8] bg-[#1d4ed8] text-white"
-                      : "border-[#cfc9bc] bg-[#f9f7f2] text-[#181a1f] hover:border-[#1d4ed8]"
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-[#4b5262]">Reading strain presets</div>
+              <div className="flex flex-wrap gap-2">
+                {seed.kinematicsPresets.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyPreset(preset.id)}
+                    className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                      activePresetId === preset.id
+                        ? "border-[#1d4ed8] bg-[#1d4ed8] text-white"
+                        : "border-[#cfc9bc] bg-[#f9f7f2] text-[#181a1f] hover:border-[#1d4ed8]"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-[#eee9df] pt-3">
+              <div className="text-xs font-medium text-[#4b5262]">Theme polarity</div>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Theme polarity">
+                {(
+                  [
+                    { id: "light", label: "Light" },
+                    { id: "sepia", label: "Sepia" },
+                    { id: "high-contrast", label: "High contrast" },
+                  ] as const
+                ).map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={galleryState.polarity === option.id}
+                    onClick={() => selectPolarity(option.id)}
+                    className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                      galleryState.polarity === option.id
+                        ? "border-[#1d4ed8] bg-[#1d4ed8] text-white"
+                        : "border-[#cfc9bc] bg-[#f9f7f2] text-[#181a1f] hover:border-[#1d4ed8]"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 border-t border-[#eee9df] pt-3">
               <button
                 type="button"
-                onClick={connectPeers}
-                className="rounded-lg border border-[#1d4ed8] bg-[#1d4ed8] px-3 py-2 text-xs font-medium text-white hover:bg-[#1e40af]"
+                aria-pressed={glossesVisible}
+                onClick={toggleGlosses}
+                className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                  glossesVisible
+                    ? "border-[#1d4ed8] bg-[#1d4ed8]/10 text-[#1d4ed8]"
+                    : "border-[#cfc9bc] bg-white text-[#181a1f] hover:border-[#1d4ed8]"
+                }`}
               >
-                Connect peers
+                {glossesVisible ? "Margin definitions: On" : "Margin definitions: Off"}
               </button>
               <button
                 type="button"
-                onClick={runTamperCheck}
-                className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-xs font-medium text-[#181a1f] hover:border-[#b91c1c] hover:text-[#b91c1c]"
-              >
-                Verify text lock
-              </button>
-              <button
-                type="button"
-                onClick={() => setClauseSplitEnabled((v) => !v)}
-                className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-xs font-medium text-[#181a1f]"
+                onClick={toggleClauseSplit}
+                className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-xs font-medium text-[#181a1f] hover:border-[#1d4ed8]"
               >
                 {clauseSplitEnabled ? "Collapse clauses" : "Split clauses"}
               </button>
@@ -1153,88 +1437,106 @@ export default function App() {
                 Undo step ({currentStep}/{revisions.length - 1})
               </button>
             </div>
-
-            {/* Quiet inline verification outcomes */}
-            {tamperCheck && (
-              <div
-                className={`rounded-lg border p-3 text-xs ${
-                  tamperCheck.valid
-                    ? "border-[#15803d]/30 bg-[#15803d]/10 text-[#15803d]"
-                    : "border-[#b91c1c]/30 bg-[#b91c1c]/10 text-[#b91c1c]"
-                }`}
-              >
-                <div className="font-semibold">
-                  {tamperCheck.valid ? "Text verified unchanged" : "Tampered edit rejected"}
-                </div>
-                <div className="mt-1 text-[#181a1f]">
-                  {seed.tamperTestCase.description}
-                  {tamperCheck.firstMismatch && (
-                    <span className="ml-1 font-medium">
-                      Expected “{tamperCheck.firstMismatch.expected}”, got “{tamperCheck.firstMismatch.actual}”.
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {peerResults.length > 0 && (
-              <div className="space-y-1.5 text-xs">
-                {peerResults.map((pr) => (
-                  <div
-                    key={pr.origin}
-                    className="flex items-center justify-between rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] px-3 py-2"
-                  >
-                    <span className="truncate font-medium text-[#181a1f]">
-                      {pr.origin.replace("https://", "")}
-                    </span>
-                    <span
-                      className={`ml-2 font-medium rf-tabular ${
-                        pr.status === "loaded" ? "text-[#15803d]" : "text-[#b45309]"
-                      }`}
-                    >
-                      {pr.status} · {pr.biometricBytesLeaked}B leaked
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </section>
 
-        {/* Measured Readability Summary Row (clean, quiet, tabular) */}
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl border border-[#dfdbd2] bg-white p-4">
-            <div className="text-xs text-[#4b5262]">Contrast gain</div>
-            <div className="mt-1 text-lg font-semibold text-[#181a1f] rf-tabular">
-              {rawBodyLc} → {palette.bodyLc}
-            </div>
-          </div>
-          <div className="rounded-xl border border-[#dfdbd2] bg-white p-4">
-            <div className="text-xs text-[#4b5262]">Min tap height</div>
-            <div className="mt-1 text-lg font-semibold text-[#181a1f] rf-tabular">
-              18px → {adaptedTargetPx}px
-            </div>
-          </div>
-          <div className="rounded-xl border border-[#dfdbd2] bg-white p-4">
-            <div className="text-xs text-[#4b5262]">Words per block</div>
-            <div className="mt-1 text-lg font-semibold text-[#181a1f] rf-tabular">
-              {avgRawSentenceWords} → {avgAdaptedClauseWords}
-            </div>
-          </div>
-          <div className="rounded-xl border border-[#dfdbd2] bg-white p-4">
-            <div className="text-xs text-[#4b5262]">Sent to peers</div>
-            <div className="mt-1 text-lg font-semibold text-[#15803d] rf-tabular">
-              {boundaryAudit.biometricBytesLeaked} bytes
-            </div>
-          </div>
-        </section>
-
-        {/* Collapsible Technical Proof Drawer (Academic & Spec Details Tucked Here) */}
+        {/* Collapsible Technical Proof Drawer (Benchmarks, Peer/Tamper Diagnostics & Spec Details Tucked Here) */}
         <details className="rounded-xl border border-[#dfdbd2] bg-white p-5">
           <summary className="cursor-pointer text-sm font-semibold text-[#181a1f]">
             Technical proof (MVP Profile 0.3, privacy boundary &amp; research citations)
           </summary>
           <div className="mt-4 space-y-4 text-xs text-[#4b5262]">
+            {/* Measured Readability & Privacy Benchmark Strip */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-[#dfdbd2] bg-[#f9f7f2] p-4">
+                <div className="text-xs text-[#4b5262]">Contrast gain</div>
+                <div className="mt-1 text-lg font-semibold text-[#181a1f] rf-tabular">
+                  {rawBodyLc} → {palette.bodyLc}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#dfdbd2] bg-[#f9f7f2] p-4">
+                <div className="text-xs text-[#4b5262]">Min tap height</div>
+                <div className="mt-1 text-lg font-semibold text-[#181a1f] rf-tabular">
+                  18px → {adaptedTargetPx}px
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#dfdbd2] bg-[#f9f7f2] p-4">
+                <div className="text-xs text-[#4b5262]">Words per block</div>
+                <div className="mt-1 text-lg font-semibold text-[#181a1f] rf-tabular">
+                  {avgRawSentenceWords} → {avgAdaptedClauseWords}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#dfdbd2] bg-[#f9f7f2] p-4">
+                <div className="text-xs text-[#4b5262]">Sent to peers</div>
+                <div className="mt-1 text-lg font-semibold text-[#15803d] rf-tabular">
+                  {boundaryAudit.biometricBytesLeaked} bytes
+                </div>
+              </div>
+            </div>
+
+            {/* Interactive Verification Diagnostics */}
+            <div className="space-y-3 rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={connectPeers}
+                  className="rounded-lg border border-[#1d4ed8] bg-[#1d4ed8] px-3 py-2 text-xs font-medium text-white hover:bg-[#1e40af]"
+                >
+                  Connect peers
+                </button>
+                <button
+                  type="button"
+                  onClick={runTamperCheck}
+                  className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-xs font-medium text-[#181a1f] hover:border-[#b91c1c] hover:text-[#b91c1c]"
+                >
+                  Verify text lock
+                </button>
+              </div>
+
+              {tamperCheck && (
+                <div
+                  className={`rounded-lg border p-3 text-xs ${
+                    tamperCheck.valid
+                      ? "border-[#15803d]/30 bg-[#15803d]/10 text-[#15803d]"
+                      : "border-[#b91c1c]/30 bg-[#b91c1c]/10 text-[#b91c1c]"
+                  }`}
+                >
+                  <div className="font-semibold">
+                    {tamperCheck.valid ? "Text verified unchanged" : "Tampered edit rejected"}
+                  </div>
+                  <div className="mt-1 text-[#181a1f]">
+                    {seed.tamperTestCase.description}
+                    {tamperCheck.firstMismatch && (
+                      <span className="ml-1 font-medium">
+                        Expected “{tamperCheck.firstMismatch.expected}”, got “{tamperCheck.firstMismatch.actual}”.
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {peerResults.length > 0 && (
+                <div className="space-y-1.5 text-xs">
+                  {peerResults.map((pr) => (
+                    <div
+                      key={pr.origin}
+                      className="flex items-center justify-between rounded-lg border border-[#e5e0d5] bg-white px-3 py-2"
+                    >
+                      <span className="truncate font-medium text-[#181a1f]">
+                        {pr.origin.replace("https://", "")}
+                      </span>
+                      <span
+                        className={`ml-2 font-medium rf-tabular ${
+                          pr.status === "loaded" ? "text-[#15803d]" : "text-[#b45309]"
+                        }`}
+                      >
+                        {pr.status} · {pr.biometricBytesLeaked}B leaked
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] p-3">
                 <div className="font-semibold text-[#181a1f]">
