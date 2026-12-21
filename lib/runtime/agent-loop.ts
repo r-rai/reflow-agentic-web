@@ -10,11 +10,20 @@ import type {
 } from "../contracts";
 import { auditSlyDataBoundary } from "../engines/kinematics";
 import { resolveConsentDecision } from "./consent";
+import {
+  ASSISTANT_COPY,
+  PROVIDER_LABELS,
+  buildIrreversibleActionConsent,
+  buildPeerConnectionConsent,
+  getPeerDisplayName,
+  getSiteActionLabel,
+  type ConsentPromptRequest,
+} from "../ui-copy";
 
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
     id: "otari",
-    label: "Mozilla Otari (direct CORS)",
+    label: PROVIDER_LABELS.otari,
     baseUrl: "https://api.otari.ai/api/v1",
     defaultModel: "alibaba/qwen3.8-flash",
     usesProxy: false,
@@ -22,7 +31,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: "openrouter",
-    label: "OpenRouter (direct CORS)",
+    label: PROVIDER_LABELS.openrouter,
     baseUrl: "https://openrouter.ai/api/v1",
     defaultModel: "google/gemma-4-31b-it:free",
     usesProxy: false,
@@ -30,7 +39,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: "openai",
-    label: "OpenAI (direct CORS)",
+    label: PROVIDER_LABELS.openai,
     baseUrl: "https://api.openai.com/v1",
     defaultModel: "gpt-4.1-mini",
     usesProxy: false,
@@ -38,7 +47,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: "minimax",
-    label: "MiniMax (BYOK proxy)",
+    label: PROVIDER_LABELS.minimax,
     baseUrl: "/api/byok/minimax/v1",
     defaultModel: "MiniMax-M2.5",
     usesProxy: true,
@@ -46,7 +55,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: "gemini",
-    label: "Gemini (BYOK proxy)",
+    label: PROVIDER_LABELS.gemini,
     baseUrl: "/api/byok/gemini/v1beta/openai",
     defaultModel: "gemini-3.1-flash-lite",
     usesProxy: true,
@@ -163,7 +172,7 @@ export interface AgentLoopParams {
   ergonomicsOrigin: string;
   lexiconOrigin: string;
   executeAction: (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; result: unknown }>;
-  requestConsent: (title: string, origin: string, detail: string) => Promise<ConsentDecision>;
+  requestConsent: (request: ConsentPromptRequest) => Promise<ConsentDecision>;
   onStatus?: (statusText: string) => void;
   timeoutMs?: number;
   maxSteps?: number;
@@ -196,8 +205,7 @@ export async function runAgentTurn(params: AgentLoopParams): Promise<AgentRunRes
 
   if (!params.apiKey.trim()) {
     return {
-      reply:
-        "No API key is saved yet. The interactive reading surface still works offline in Recorded Run mode; enter a key in AI model settings to run a live model turn.",
+      reply: ASSISTANT_COPY.offlineFallbackReply,
       toolCalls: [],
       contactedOrigins: [],
       biometricBytesLeaked: 0,
@@ -344,12 +352,11 @@ export async function runAgentTurn(params: AgentLoopParams): Promise<AgentRunRes
       // Irreversible action confirmation gate
       const actionMeta = REFLOW_SITE_ACTIONS.find((a) => a.name === tc.function.name);
       if (actionMeta?.effect === "irreversible") {
-        params.onStatus?.(`${tc.function.name} (asks you first)`);
+        const localOrigin = typeof window !== "undefined" ? window.location.origin : "local";
+        params.onStatus?.(`${getSiteActionLabel(tc.function.name)} (asks you first)`);
         const decision = resolveConsentDecision(
           await params.requestConsent(
-            `Confirm ${tc.function.name} (asks you first)`,
-            window.location.origin,
-            `Arguments: ${JSON.stringify(args)}`
+            buildIrreversibleActionConsent(tc.function.name, localOrigin, args)
           )
         );
         if (decision !== "allow") {
@@ -366,12 +373,21 @@ export async function runAgentTurn(params: AgentLoopParams): Promise<AgentRunRes
           tc.function.name === "peer_reflow_ergonomics"
             ? params.ergonomicsOrigin
             : params.lexiconOrigin;
-        params.onStatus?.(`Requesting permission for ${peerOrigin} (asks you first)`);
+        const knownOrigins = {
+          ergonomicsOrigin: params.ergonomicsOrigin,
+          lexiconOrigin: params.lexiconOrigin,
+        };
+        params.onStatus?.(
+          `Requesting permission for ${getPeerDisplayName(peerOrigin, tc.function.name, knownOrigins)} (asks you first)`
+        );
         const decision = resolveConsentDecision(
           await params.requestConsent(
-            `Connect to peer ${peerOrigin}`,
-            peerOrigin,
-            String(args.request ?? "").slice(0, 140)
+            buildPeerConnectionConsent({
+              peerOrigins: [peerOrigin],
+              actionName: tc.function.name,
+              outboundPayload: args,
+              knownOrigins,
+            })
           )
         );
         if (decision !== "allow") {

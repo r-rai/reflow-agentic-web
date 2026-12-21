@@ -38,6 +38,18 @@ import {
   detectPresetFromKey,
   runAgentTurn,
 } from "@lib/runtime/agent-loop";
+import {
+  ASSISTANT_COPY,
+  SOURCE_STATUS_LABELS,
+  buildPeerConnectionConsent,
+  formatPeerStatus,
+  formatToolTraceEntry,
+  getPeerDisplayName,
+  getProviderLabel,
+  getSiteActionLabel,
+  type ConsentPromptRequest,
+  type SourceStatusMode,
+} from "@lib/ui-copy";
 
 const seed = seedRaw as SeedDataset;
 
@@ -51,16 +63,14 @@ const ALLOWED_PEERS = [ERGONOMICS_ORIGIN, LEXICON_ORIGIN];
 const KEY_STORAGE = "reflow_byok_profile_v1";
 
 interface PendingConsent {
-  title: string;
-  origin: string;
-  detail: string;
+  request: ConsentPromptRequest;
   resolve: (decision: ConsentDecision) => void;
 }
 
 export default function App() {
   const [documents, setDocuments] = useState<ReflowDocument[]>(seed.documents);
   const [activeDocId, setActiveDocId] = useState<string>(seed.documents[0].id);
-  const [sourceStatus, setSourceStatus] = useState<"Recorded Run" | "Live">("Recorded Run");
+  const [sourceStatus, setSourceStatus] = useState<SourceStatusMode>("snapshot");
   const [loadingLine, setLoadingLine] = useState<string | null>(null);
 
   // Split curtain position (0..100%), compare mode (default side-by-side for zero clipping), and focused paragraph index
@@ -245,12 +255,10 @@ export default function App() {
   const [peerResults, setPeerResults] = useState<PeerLoadResult[]>([]);
   const [lastExportBrief, setLastExportBrief] = useState<string | null>(null);
 
-  const requestConsent = useCallback((title: string, origin: string, detail: string) => {
+  const requestConsent = useCallback((request: ConsentPromptRequest) => {
     return new Promise<ConsentDecision>((resolve) => {
       setPendingConsent({
-        title,
-        origin,
-        detail,
+        request,
         resolve: (decision) => {
           setPendingConsent(null);
           resolve(resolveConsentDecision(decision));
@@ -271,14 +279,19 @@ export default function App() {
 
   const connectPeers = async () => {
     const anon = sanitizeKinematicsForPeer(slyData);
-    const preview = JSON.stringify(anon);
     const decision = await requestConsent(
-      "Connect independent reading peers",
-      `${ERGONOMICS_ORIGIN}, ${LEXICON_ORIGIN}`,
-      `Sends anonymized band only (${preview.length} bytes). Zero biometric fields leave device.`
+      buildPeerConnectionConsent({
+        peerOrigins: [ERGONOMICS_ORIGIN, LEXICON_ORIGIN],
+        actionName: "connect_peers",
+        outboundPayload: anon,
+        knownOrigins: {
+          ergonomicsOrigin: ERGONOMICS_ORIGIN,
+          lexiconOrigin: LEXICON_ORIGIN,
+        },
+      })
     );
 
-    setLoadingLine("Contacting cross-origin peers...");
+    setLoadingLine("Contacting reading helpers...");
     const [ergRes, lexRes] = await Promise.all([
       loadPeerNetwork({
         peerNetworkUrl: `${ERGONOMICS_ORIGIN}/ergonomics_peer`,
@@ -297,7 +310,7 @@ export default function App() {
     ]);
     setPeerResults([ergRes, lexRes]);
     if (ergRes.status === "loaded" || lexRes.status === "loaded") {
-      setSourceStatus("Live");
+      setSourceStatus("live");
     }
     setLoadingLine(null);
   };
@@ -322,12 +335,12 @@ export default function App() {
               : d
           )
         );
-        setSourceStatus("Live");
+        setSourceStatus("live");
       } else {
-        setSourceStatus("Recorded Run");
+        setSourceStatus("snapshot");
       }
     } catch {
-      setSourceStatus("Recorded Run");
+      setSourceStatus("snapshot");
     } finally {
       clearTimeout(timer);
       setLoadingLine(null);
@@ -399,9 +412,7 @@ export default function App() {
   });
   const [modelOverride, setModelOverride] = useState<string>("");
   const [agentInput, setAgentInput] = useState<string>("");
-  const [agentStatus, setAgentStatus] = useState<string>(
-    "Ready · website_export_verified_brief (asks you first)"
-  );
+  const [agentStatus, setAgentStatus] = useState<string>(ASSISTANT_COPY.readyStatus);
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([]);
   const [agentBusy, setAgentBusy] = useState<boolean>(false);
 
@@ -416,7 +427,7 @@ export default function App() {
         KEY_STORAGE,
         JSON.stringify({ apiKey: apiKey.trim(), presetId: selectedPresetId, model: modelOverride.trim() })
       );
-      setAgentStatus(`Saved locally for ${activePreset.label}. Never sent to peer origins.`);
+      setAgentStatus(ASSISTANT_COPY.keySavedLocally(activePreset.id));
     } catch {
       setAgentStatus("Saved for current session.");
     }
@@ -589,7 +600,7 @@ export default function App() {
       timestamp: new Date().toLocaleTimeString(),
     };
     setAgentMessages((prev) => [...prev, userMsg]);
-    setAgentStatus("Running surface_director...");
+    setAgentStatus(ASSISTANT_COPY.runningStatus);
 
     const result = await runAgentTurn({
       userMessage: text,
@@ -605,21 +616,21 @@ export default function App() {
       onStatus: setAgentStatus,
     });
 
-    if (!result.fallbackUsed) setSourceStatus("Live");
+    if (!result.fallbackUsed) setSourceStatus("live");
     setAgentMessages((prev) => [
       ...prev,
       {
         id: `a-${Date.now()}`,
         role: "assistant",
         content: result.reply,
-        toolTrace: result.toolCalls.map((c) => `${c.name}: ${c.outcome}`),
+        toolTrace: result.toolCalls.map((c) => formatToolTraceEntry(c.name, c.outcome)),
         timestamp: new Date().toLocaleTimeString(),
       },
     ]);
     setAgentStatus(
       result.fallbackUsed
-        ? "Recorded Run (no live key or router unreachable)"
-        : `Completed in ${result.latencyMs}ms · 0 bytes biometric leaked`
+        ? ASSISTANT_COPY.fallbackStatus
+        : ASSISTANT_COPY.completedStatus(result.latencyMs)
     );
     setAgentBusy(false);
   };
@@ -666,12 +677,12 @@ export default function App() {
             </button>
             <span
               className={`rounded-full border px-2.5 py-1 text-xs font-medium rf-tabular ${
-                sourceStatus === "Live"
+                sourceStatus === "live"
                   ? "border-[#15803d]/30 bg-[#15803d]/10 text-[#15803d]"
                   : "border-[#b45309]/30 bg-[#b45309]/10 text-[#b45309]"
               }`}
             >
-              {sourceStatus}
+              {SOURCE_STATUS_LABELS[sourceStatus]}
             </span>
           </div>
         </div>
@@ -1089,7 +1100,8 @@ export default function App() {
                     </div>
                     <div className="mt-1 text-xs font-medium text-[#181a1f]">{tile.label}</div>
                     <div className="text-[11px] text-[#4b5262] rf-tabular">
-                      {tile.phenotype.fontSizePx}px · {tile.bodyLc} Lc
+                      {tile.phenotype.fontSizePx}px ·{" "}
+                      <span className="whitespace-nowrap">Contrast score {tile.bodyLc}</span>
                     </div>
                   </button>
                 );
@@ -1182,17 +1194,20 @@ export default function App() {
                 {peerResults.map((pr) => (
                   <div
                     key={pr.origin}
-                    className="flex items-center justify-between rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] px-3 py-2"
+                    className="flex flex-wrap items-center justify-between gap-1 rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] px-3 py-2"
                   >
-                    <span className="truncate font-medium text-[#181a1f]">
-                      {pr.origin.replace("https://", "")}
+                    <span className="font-medium text-[#181a1f]">
+                      {getPeerDisplayName(pr.origin, pr.networkName, {
+                        ergonomicsOrigin: ERGONOMICS_ORIGIN,
+                        lexiconOrigin: LEXICON_ORIGIN,
+                      })}
                     </span>
                     <span
-                      className={`ml-2 font-medium rf-tabular ${
+                      className={`font-medium ${
                         pr.status === "loaded" ? "text-[#15803d]" : "text-[#b45309]"
                       }`}
                     >
-                      {pr.status} · {pr.biometricBytesLeaked}B leaked
+                      {formatPeerStatus(pr.status, pr.biometricBytesLeaked)}
                     </span>
                   </div>
                 ))}
@@ -1204,10 +1219,11 @@ export default function App() {
         {/* Measured Readability Summary Row (clean, quiet, tabular) */}
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-xl border border-[#dfdbd2] bg-white p-4">
-            <div className="text-xs text-[#4b5262]">Contrast gain</div>
+            <div className="text-xs text-[#4b5262]">Contrast score</div>
             <div className="mt-1 text-lg font-semibold text-[#181a1f] rf-tabular">
               {rawBodyLc} → {palette.bodyLc}
             </div>
+            <div className="mt-0.5 text-[11px] text-[#4b5262]">Higher is clearer</div>
           </div>
           <div className="rounded-xl border border-[#dfdbd2] bg-white p-4">
             <div className="text-xs text-[#4b5262]">Min tap height</div>
@@ -1292,10 +1308,10 @@ export default function App() {
           </div>
         </details>
 
-        {/* Collapsible AI Model Settings & Agent Console (Stage-1 Conformance Marked) */}
+        {/* Collapsible AI Reading Assistant & Model Settings (Stage-1 Conformance Marked) */}
         <details className="rounded-xl border border-[#dfdbd2] bg-white p-5">
           <summary className="cursor-pointer text-sm font-semibold text-[#181a1f]">
-            AI model settings &amp; agent runner (BYOK)
+            {ASSISTANT_COPY.drawerHeading}
           </summary>
           <div className="mt-4 space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -1308,7 +1324,7 @@ export default function App() {
                 >
                   {PROVIDER_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.label}
+                      {getProviderLabel(p.id)}
                     </option>
                   ))}
                 </select>
@@ -1361,7 +1377,7 @@ export default function App() {
             <div className="ns-action-list flex flex-wrap gap-2 text-[11px] text-[#4b5262]">
               {REFLOW_SITE_ACTIONS.map((a) => (
                 <span key={a.name} className="rounded border border-[#e5e0d5] bg-[#f9f7f2] px-2 py-0.5">
-                  {a.name}
+                  {getSiteActionLabel(a.name)}
                   {a.effect === "irreversible" ? " (asks you first)" : ""}
                 </span>
               ))}
@@ -1378,7 +1394,7 @@ export default function App() {
                     handleSendAgent();
                   }
                 }}
-                placeholder="Ask surface_director to inspect metrics or adapt reading layout..."
+                placeholder={ASSISTANT_COPY.inputPlaceholder}
                 data-agent-check="input"
                 className="min-w-[220px] flex-1 rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-sm"
               />
@@ -1405,12 +1421,12 @@ export default function App() {
                     }`}
                   >
                     <div className="font-semibold text-[#4b5262]">
-                      {m.role === "user" ? "You" : "surface_director"} · {m.timestamp}
+                      {m.role === "user" ? "You" : ASSISTANT_COPY.personaName} · {m.timestamp}
                     </div>
                     <p className="mt-1 whitespace-pre-wrap">{m.content}</p>
                     {m.toolTrace && m.toolTrace.length > 0 && (
                       <div className="mt-1.5 text-[11px] text-[#4b5262]">
-                        Tools: {m.toolTrace.join(" · ")}
+                        Actions: {m.toolTrace.join(" · ")}
                       </div>
                     )}
                   </div>
@@ -1440,16 +1456,49 @@ export default function App() {
             className="w-full max-w-md rounded-xl border border-[#dfdbd2] bg-white p-6 shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-base font-semibold text-[#181a1f]">{pendingConsent.title}</h3>
+            <h3 className="text-base font-semibold text-[#181a1f]">
+              {pendingConsent.request.title}
+            </h3>
             <p className="mt-2 text-xs text-[#4b5262]">
               Destination:{" "}
-              <code className="break-all text-[#181a1f]" style={{ overflowWrap: "anywhere" }}>
-                {pendingConsent.origin}
-              </code>
+              <span className="font-medium text-[#181a1f]">
+                {pendingConsent.request.destinationLabel}
+              </span>
             </p>
-            <p className="mt-2 rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] p-3 text-xs text-[#181a1f]">
-              {pendingConsent.detail}
+            <p className="mt-2 rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] p-3 text-xs leading-relaxed text-[#181a1f]">
+              {pendingConsent.request.summary}
             </p>
+            {pendingConsent.request.technicalDetails && (
+              <details className="mt-3 rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] px-3 py-2 text-xs text-[#4b5262]">
+                <summary className="cursor-pointer font-medium text-[#181a1f]">
+                  Technical details
+                </summary>
+                <div className="mt-2 space-y-2 border-t border-[#e5e0d5] pt-2">
+                  {pendingConsent.request.technicalDetails.actionName && (
+                    <div>
+                      <div className="text-[11px] font-medium text-[#4b5262]">Action</div>
+                      <code className="break-all text-[11px] text-[#181a1f]" style={{ overflowWrap: "anywhere" }}>
+                        {pendingConsent.request.technicalDetails.actionName}
+                      </code>
+                    </div>
+                  )}
+                  <div>
+                    <div className="text-[11px] font-medium text-[#4b5262]">Origin</div>
+                    <code className="break-all text-[11px] text-[#181a1f]" style={{ overflowWrap: "anywhere" }}>
+                      {pendingConsent.request.technicalDetails.originUrl}
+                    </code>
+                  </div>
+                  {pendingConsent.request.technicalDetails.argumentsJson && (
+                    <div>
+                      <div className="text-[11px] font-medium text-[#4b5262]">Arguments</div>
+                      <pre className="mt-1 max-h-40 overflow-auto rounded border border-[#e5e0d5] bg-white p-2 text-[11px] text-[#181a1f]">
+                        {pendingConsent.request.technicalDetails.argumentsJson}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              </details>
+            )}
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"

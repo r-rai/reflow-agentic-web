@@ -14,8 +14,8 @@ Zero synthetic legal or technical documents were fabricated. All sample document
 
 The `tamperTestCase` in `seed/demo-data.json` intentionally replaces one legal verb (`rescind` → `expand`) inside a copy of SEC `2026-25756` purely to demonstrate the deterministic SHA-256 Verbatim Text Lock rejecting unauthorized edits; the displayed document is never altered.
 
-## 3. Fallback Labeling (`Recorded Run`)
-When no BYOK API key is provided or a live external fetch is unavailable, Reflow loads the pre-fetched verbatim snapshots from `seed/demo-data.json` and runs all layout, contrast, clause-splitting, and SHA-256 checks deterministically in the browser. The header badge visibly labels this mode **`Recorded Run`** and transitions to **`Live`** only after a live cross-origin peer load, Federal Register refresh, or live LLM turn succeeds.
+## 3. Fallback Labeling (`Saved snapshot`)
+When no BYOK API key is provided or a live external fetch is unavailable, Reflow loads the pre-fetched verbatim snapshots from `seed/demo-data.json` and runs all layout, contrast, clause-splitting, and SHA-256 checks deterministically in the browser. The header badge visibly labels this mode **`Saved snapshot`** and transitions to **`Live`** only after a live cross-origin peer load, Federal Register refresh, or live LLM turn succeeds.
 
 ## 4. Open-Source License & Runtime Providers
 - Repository code is released under **Apache License 2.0** (`LICENSE`).
