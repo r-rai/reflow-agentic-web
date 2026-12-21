@@ -129,6 +129,17 @@ export interface VerbatimVerification {
 
 export type ConsentDecision = "allow" | "decline";
 
+export interface PreferenceObservation {
+  winner: number[]; // normalized [0,1]^8
+  losers: number[][];
+}
+
+export interface GalleryState {
+  observations: PreferenceObservation[];
+  polarity: PolarityMode;
+  lengthScale: number;
+}
+
 export interface MutationRevision {
   step: number;
   timestamp: string;
@@ -139,6 +150,10 @@ export interface MutationRevision {
   phenotype: LayoutPhenotype;
   clauseSplitEnabled: boolean;
   glossesVisible: boolean;
+  galleryState: GalleryState;
+  slyData: PrivateKinematicsSlyData;
+  activeTileId: string | null;
+  activePresetId: string | null;
   verbatimHash: string;
 }
 
