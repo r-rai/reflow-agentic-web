@@ -1,0 +1,12 @@
+body { font-family: system-ui, -apple-system, sans-serif; background: #F9F7F2; color: #181A1F; margin: 0; padding: 32px 20px; line-height: 1.5; }
+main { max-width: 720px; margin: 0 auto; }
+h1 { font-family: Georgia, serif; font-size: 28px; margin: 0 0 8px; }
+.meta { color: #4B5262; font-size: 14px; margin-bottom: 24px; }
+.card { background: #fff; border: 1px solid #DFDBD2; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+input, textarea { width: 100%; box-sizing: border-box; border: 1px solid #C9C3B6; border-radius: 8px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+button { background: #1D4ED8; color: #fff; border: none; border-radius: 8px; padding: 10px 16px; font-size: 14px; font-weight: 500; cursor: pointer; }
+.row { display: flex; gap: 10px; align-items: center; }
+.status { font-size: 13px; color: #15803D; margin-top: 8px; }
+pre { background: #F4F1EA; border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 12px; white-space: pre-wrap; }
+a { color: #1D4ED8; }

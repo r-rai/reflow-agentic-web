@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { buildOrigins } from "./build-origins.mjs";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -57,6 +58,8 @@ function startStaticOrigin(name, dir, port) {
     server.listen(port, "127.0.0.1", () => resolve(server));
   });
 }
+
+await buildOrigins();
 
 const ergServer = await startStaticOrigin("reflow-ergonomics", "origins/ergonomics", 5174);
 const lexServer = await startStaticOrigin("reflow-lexicon", "origins/lexicon", 5175);

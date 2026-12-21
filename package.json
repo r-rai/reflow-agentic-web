@@ -9,7 +9,7 @@
     "dev": "vite --config vite.config.ts",
     "dev:local": "node scripts/app/dev-local.mjs",
     "typecheck": "tsc --noEmit",
-    "build": "vite build --config vite.config.ts && node scripts/app/build-worker.mjs",
+    "build": "vite build --config vite.config.ts && node scripts/app/build-worker.mjs && node scripts/app/build-origins.mjs",
     "test:smoke": "vitest run tests/smoke.test.ts"
   },
   "dependencies": {
