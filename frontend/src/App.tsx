@@ -38,8 +38,43 @@ import {
   detectPresetFromKey,
   runAgentTurn,
 } from "@lib/runtime/agent-loop";
+import { createSlyDataStore } from "./slyDataStore";
+import { ReadingSurface } from "./components/ReadingSurface";
+import { GalleryGrid } from "./components/GalleryGrid";
+import { ReadabilitySummary } from "./components/ReadabilitySummary";
+import { TargetMinCssSync } from "./components/TargetMinCssSync";
+import { TechnicalProofDrawer } from "./components/TechnicalProofDrawer";
 
 const seed = seedRaw as SeedDataset;
+
+// Hoisted constant baseline metrics (invariant across renders)
+export const RAW_BODY_LC = Math.abs(calcAPCA("#3f3d38", "#f2efe9"));
+export const RAW_FITTS_ID = calcFittsID(240, 18);
+
+export function computeDomMetrics(params: {
+  documentNumber: string;
+  adaptedBodyLc: number;
+  slyData: PrivateKinematicsSlyData;
+  manualMinTarget: number | null;
+  avgRawSentenceWords: number;
+  avgAdaptedClauseWords: number;
+  verbatimValid: boolean;
+}) {
+  const adaptedTargetPx =
+    params.manualMinTarget ?? solveMinTargetPx(params.slyData.jitterPx, params.slyData.zoomScale);
+  const anonymizedGoal = sanitizeKinematicsForPeer(params.slyData);
+  const boundaryAudit = auditSlyDataBoundary(params.slyData, anonymizedGoal);
+  return {
+    document: params.documentNumber,
+    rawBodyLc: RAW_BODY_LC,
+    adaptedBodyLc: params.adaptedBodyLc,
+    adaptedTargetPx,
+    avgRawSentenceWords: params.avgRawSentenceWords,
+    avgAdaptedClauseWords: params.avgAdaptedClauseWords,
+    verbatimValid: params.verbatimValid,
+    biometricBytesLeaked: boundaryAudit.biometricBytesLeaked,
+  };
+}
 
 const ERGONOMICS_ORIGIN =
   (import.meta.env.VITE_ERGONOMICS_ORIGIN as string | undefined) ||
@@ -63,16 +98,10 @@ export default function App() {
   const [sourceStatus, setSourceStatus] = useState<"Recorded Run" | "Live">("Recorded Run");
   const [loadingLine, setLoadingLine] = useState<string | null>(null);
 
-  // Split curtain position (0..100%), compare mode (default side-by-side for zero clipping), and focused paragraph index
-  const [curtainPct, setCurtainPct] = useState<number>(42);
-  const [compareMode, setCompareMode] = useState<"curtain" | "side-by-side">("side-by-side");
-  const [focusedParaIdx, setFocusedParaIdx] = useState<number>(0);
   const [activeTileId, setActiveTileId] = useState<string | null>(null);
-  const curtainRef = useRef<HTMLDivElement | null>(null);
-  const draggingRef = useRef<boolean>(false);
 
-  // Private on-device biometric sly_data (0 bytes outbound)
-  const [slyData, setSlyData] = useState<PrivateKinematicsSlyData>(DEFAULT_SLY_DATA);
+  // Isolated private on-device biometric sly_data store (0 bytes outbound, 0 root re-renders on pointer reversals)
+  const [slyDataStore] = useState(() => createSlyDataStore(DEFAULT_SLY_DATA));
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
 
   // Sequential Gallery state & Comfort Dial (0..100)
@@ -183,7 +212,8 @@ export default function App() {
     [revisions]
   );
 
-  // Synchronize whitelisted CSS custom properties
+  // Synchronize the 10 typography and palette root CSS custom properties
+  // (`--rf-target-min` is isolated in TargetMinCssSync)
   useEffect(() => {
     const root = document.documentElement;
     root.style.setProperty("--rf-bg", palette.bgHex);
@@ -196,31 +226,15 @@ export default function App() {
     root.style.setProperty("--rf-para-gap", `${phenotype.paragraphGapEm}em`);
     root.style.setProperty("--rf-tracking", `${phenotype.letterSpacingEm}em`);
     root.style.setProperty("--rf-indent", `${phenotype.clauseIndentPx}px`);
-    const minTarget = manualMinTarget ?? solveMinTargetPx(slyData.jitterPx, slyData.zoomScale);
-    root.style.setProperty("--rf-target-min", `${minTarget}px`);
-  }, [palette, phenotype, slyData, manualMinTarget]);
+  }, [palette, phenotype]);
 
-  // Passive local pointer-kinematics tracker (strictly on device in sly_data)
-  const lastMoveRef = useRef<{ x: number; y: number; dx: number; t: number } | null>(null);
-  const handleReadingPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (draggingRef.current) return;
-    const now = performance.now();
-    const prev = lastMoveRef.current;
-    if (prev && now - prev.t > 24 && now - prev.t < 200) {
-      const dx = e.clientX - prev.x;
-      const dy = e.clientY - prev.y;
-      const dist = Math.hypot(dx, dy);
-      const flipped = prev.dx !== 0 && dx * prev.dx < -18;
-      if (flipped && dist > 10) {
-        setSlyData((cur) => ({
-          ...cur,
-          jitterPx: Math.min(20, Math.round((cur.jitterPx * 0.85 + Math.min(18, dist * 0.25) * 0.15) * 10) / 10),
-          overshootRatio: Math.min(0.6, Math.round((cur.overshootRatio + 0.02) * 100) / 100),
-        }));
-      }
-    }
-    lastMoveRef.current = { x: e.clientX, y: e.clientY, dx: prev ? e.clientX - prev.x : 0, t: now };
-  };
+  // Stable callback for passive local pointer reversals (updates isolated store without re-rendering App)
+  const handlePointerReversal = useCallback(
+    (dist: number) => {
+      slyDataStore.recordPointerReversal(dist);
+    },
+    [slyDataStore]
+  );
 
   // Tamper test state (Verbatim Text Lock proof)
   const [tamperCheck, setTamperCheck] = useState<VerbatimVerification | null>(null);
@@ -230,14 +244,6 @@ export default function App() {
       seed.tamperTestCase.tamperedText
     );
     setTamperCheck(res);
-  };
-
-  // Fail-closed #284 self-test state
-  const [consentSelfTest, setConsentSelfTest] = useState<string | null>(null);
-  const runConsentSelfTest = () => {
-    const samples: unknown[] = ["no", "cancel", "deny", "", null, undefined, "allow"];
-    const results = samples.map((v) => `${JSON.stringify(v)}→${resolveConsentDecision(v)}`);
-    setConsentSelfTest(results.join(" · "));
   };
 
   // Cross-origin peer connection + consent modal
@@ -270,7 +276,8 @@ export default function App() {
   }, [pendingConsent]);
 
   const connectPeers = async () => {
-    const anon = sanitizeKinematicsForPeer(slyData);
+    const currentSlyData = slyDataStore.getSnapshot();
+    const anon = sanitizeKinematicsForPeer(currentSlyData);
     const preview = JSON.stringify(anon);
     const decision = await requestConsent(
       "Connect independent reading peers",
@@ -284,14 +291,14 @@ export default function App() {
         peerNetworkUrl: `${ERGONOMICS_ORIGIN}/ergonomics_peer`,
         allowedPeers: ALLOWED_PEERS,
         rawConsentDecision: decision,
-        slyData,
+        slyData: currentSlyData,
         timeoutMs: 10000,
       }),
       loadPeerNetwork({
         peerNetworkUrl: `${LEXICON_ORIGIN}/lexicon_peer`,
         allowedPeers: ALLOWED_PEERS,
         rawConsentDecision: decision,
-        slyData,
+        slyData: currentSlyData,
         timeoutMs: 10000,
       }),
     ]);
@@ -339,7 +346,7 @@ export default function App() {
     const preset = seed.kinematicsPresets.find((p) => p.id === presetId);
     if (!preset) return;
     setActivePresetId(presetId);
-    setSlyData(preset.slyData);
+    slyDataStore.set(preset.slyData);
     setManualMinTarget(null);
     const friction = computeFrictionScore(preset.slyData);
     const nextDial = Math.min(100, Math.max(35, Math.round(40 + friction * 60)));
@@ -351,40 +358,45 @@ export default function App() {
     pushRevision("reading_strain", `Applied ${preset.label}`, nextPheno, true, glossesVisible, nextDial, null);
   };
 
-  // Select Sequential Gallery tile
-  const selectGalleryTile = (tile: GalleryCandidate) => {
+  // Keep latest gallery/control values in a ref so selectGalleryTile stays referentially stable
+  const galleryActionRef = useRef({
+    galleryGrid,
+    galleryState,
+    dialValue,
+    clauseSplitEnabled,
+    glossesVisible,
+    manualMinTarget,
+    pushRevision,
+  });
+  galleryActionRef.current = {
+    galleryGrid,
+    galleryState,
+    dialValue,
+    clauseSplitEnabled,
+    glossesVisible,
+    manualMinTarget,
+    pushRevision,
+  };
+
+  // Select Sequential Gallery tile (stable callback for React.memo GalleryGrid)
+  const selectGalleryTile = useCallback((tile: GalleryCandidate) => {
+    const cur = galleryActionRef.current;
     setActiveTileId(tile.id);
-    const losers = galleryGrid
+    const losers = cur.galleryGrid
       .filter((t) => t.id !== tile.id)
       .map((t) => t.normalizedVector);
-    const nextState = recordPreference(galleryState, tile.normalizedVector, losers);
+    const nextState = recordPreference(cur.galleryState, tile.normalizedVector, losers);
     setGalleryState(nextState);
-    const nextPheno = projectComfortDial(nextState, dialValue / 100);
-    pushRevision("gallery_select", `Evolved toward ${tile.label}`, nextPheno, clauseSplitEnabled, glossesVisible, dialValue, manualMinTarget);
-  };
-
-  // Split curtain drag handlers
-  const updateCurtainFromClientX = (clientX: number) => {
-    if (!curtainRef.current) return;
-    const rect = curtainRef.current.getBoundingClientRect();
-    const pct = ((clientX - rect.left) / rect.width) * 100;
-    setCurtainPct(Math.max(8, Math.min(92, Math.round(pct))));
-  };
-
-  useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      if (!draggingRef.current) return;
-      updateCurtainFromClientX(e.clientX);
-    };
-    const onUp = () => {
-      draggingRef.current = false;
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
+    const nextPheno = projectComfortDial(nextState, cur.dialValue / 100);
+    cur.pushRevision(
+      "gallery_select",
+      `Evolved toward ${tile.label}`,
+      nextPheno,
+      cur.clauseSplitEnabled,
+      cur.glossesVisible,
+      cur.dialValue,
+      cur.manualMinTarget
+    );
   }, []);
 
   // BYOK Agent Console state
@@ -432,11 +444,7 @@ export default function App() {
     setAgentStatus("Stored key removed.");
   };
 
-  // Compute readable metrics for UI + Technical proof + agent tool
-  const rawBodyLc = Math.abs(calcAPCA("#3f3d38", "#f2efe9"));
-  const rawFittsId = calcFittsID(240, 18);
-  const adaptedTargetPx = manualMinTarget ?? solveMinTargetPx(slyData.jitterPx, slyData.zoomScale);
-  const adaptedFittsId = calcFittsID(240, adaptedTargetPx);
+  // Compute document-derived readable metrics
   const avgRawSentenceWords = useMemo(() => {
     const all = activeDoc.paragraphs.flatMap((p) => p.text.split(/(?<=[.!?])\s+/).filter(Boolean));
     const words = all.reduce((s, x) => s + x.split(/\s+/).filter(Boolean).length, 0);
@@ -446,31 +454,28 @@ export default function App() {
     const allNodes = clauseBreakdowns.flatMap((b) => b.clauses);
     return averageClauseWords(allNodes);
   }, [clauseBreakdowns]);
-  const allClausesValid = clauseBreakdowns.every((b) => b.verification.valid);
-  const frictionScore = computeFrictionScore(slyData);
-  const anonymizedGoal = useMemo(() => sanitizeKinematicsForPeer(slyData), [slyData]);
-  const boundaryAudit = useMemo(
-    () => auditSlyDataBoundary(slyData, anonymizedGoal),
-    [slyData, anonymizedGoal]
+  const allClausesValid = useMemo(
+    () => clauseBreakdowns.every((b) => b.verification.valid),
+    [clauseBreakdowns]
   );
 
   // Grounded website_* tool executor
   const executeSiteAction = useCallback(
     async (name: string, args: Record<string, unknown>): Promise<{ ok: boolean; result: unknown }> => {
+      const currentSlyData = slyDataStore.getSnapshot();
       switch (name) {
         case "website_inspect_dom_metrics":
           return {
             ok: true,
-            result: {
-              document: activeDoc.documentNumber,
-              rawBodyLc,
+            result: computeDomMetrics({
+              documentNumber: activeDoc.documentNumber,
               adaptedBodyLc: palette.bodyLc,
-              adaptedTargetPx,
+              slyData: currentSlyData,
+              manualMinTarget,
               avgRawSentenceWords,
               avgAdaptedClauseWords,
               verbatimValid: allClausesValid,
-              biometricBytesLeaked: boundaryAudit.biometricBytesLeaked,
-            },
+            }),
           };
         case "website_set_typography_tokens": {
           const nextDial =
@@ -535,7 +540,7 @@ export default function App() {
             peerNetworkUrl: `${ERGONOMICS_ORIGIN}/ergonomics_peer`,
             allowedPeers: ALLOWED_PEERS,
             rawConsentDecision: "allow",
-            slyData,
+            slyData: currentSlyData,
           });
           setPeerResults((prev) => [res, ...prev.filter((p) => p.origin !== res.origin)]);
           return { ok: res.status === "loaded", result: res };
@@ -545,7 +550,7 @@ export default function App() {
             peerNetworkUrl: `${LEXICON_ORIGIN}/lexicon_peer`,
             allowedPeers: ALLOWED_PEERS,
             rawConsentDecision: "allow",
-            slyData,
+            slyData: currentSlyData,
           });
           setPeerResults((prev) => [res, ...prev.filter((p) => p.origin !== res.origin)]);
           return { ok: res.status === "loaded", result: res };
@@ -556,24 +561,22 @@ export default function App() {
     },
     [
       activeDoc,
-      adaptedTargetPx,
       allClausesValid,
       avgAdaptedClauseWords,
       avgRawSentenceWords,
-      boundaryAudit.biometricBytesLeaked,
       clauseSplitEnabled,
       currentStep,
       dialValue,
       galleryState,
       glossesVisible,
+      manualMinTarget,
       palette.bodyLc,
       phenotype,
       primaryHash,
       pushRevision,
-      rawBodyLc,
       revisions.length,
       rollbackToStep,
-      slyData,
+      slyDataStore,
     ]
   );
 
@@ -596,7 +599,7 @@ export default function App() {
       apiKey,
       baseUrl: activePreset.baseUrl,
       model: modelOverride.trim() || activePreset.defaultModel,
-      slyData,
+      slyData: slyDataStore.getSnapshot(),
       documentSummary: `${activeDoc.documentNumber} (${activeDoc.title}) — ${activeDoc.paragraphs.length} paragraphs`,
       ergonomicsOrigin: ERGONOMICS_ORIGIN,
       lexiconOrigin: LEXICON_ORIGIN,
@@ -626,6 +629,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#f9f7f2] text-[#181a1f]">
+      <TargetMinCssSync slyDataStore={slyDataStore} manualMinTarget={manualMinTarget} />
       {/* Quiet Editorial Header (1 single status indicator) */}
       <header className="border-b border-[#dfdbd2] bg-[#f9f7f2]/95">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
@@ -646,7 +650,6 @@ export default function App() {
               value={activeDocId}
               onChange={(e) => {
                 setActiveDocId(e.target.value);
-                setFocusedParaIdx(0);
                 setTamperCheck(null);
               }}
               className="rounded-lg border border-[#cfc9bc] bg-white px-3 py-2 text-sm text-[#181a1f] focus:border-[#1d4ed8] focus:outline-none"
@@ -708,321 +711,16 @@ export default function App() {
         </section>
 
         {/* Bright Hero: Draggable Original / Adapted Split Curtain + Unclipped Margin Definitions */}
-        <section aria-label="Original and adapted reading comparison" className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[#4b5262]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span>{compareMode === "curtain" ? `Drag divider (${curtainPct}%)` : "Aligned comparison"}</span>
-              {compareMode === "curtain" && clauseBreakdowns.length > 1 && (
-                <div className="ml-2 flex items-center gap-1" role="tablist" aria-label="Focus paragraph in curtain">
-                  {clauseBreakdowns.map((_, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      role="tab"
-                      aria-selected={focusedParaIdx === idx}
-                      onClick={() => setFocusedParaIdx(idx)}
-                      className={`rounded-md border px-2 py-0.5 text-[11px] font-medium transition ${
-                        focusedParaIdx === idx
-                          ? "border-[#1d4ed8] bg-[#1d4ed8] text-white"
-                          : "border-[#cfc9bc] bg-white text-[#4b5262] hover:border-[#1d4ed8]"
-                      }`}
-                    >
-                      P{idx + 1}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="flex items-center gap-1 rounded-lg border border-[#d6d0c4] bg-white p-0.5">
-              <button
-                type="button"
-                onClick={() => setCompareMode("curtain")}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
-                  compareMode === "curtain"
-                    ? "bg-[#1d4ed8] text-white"
-                    : "text-[#4b5262] hover:text-[#181a1f]"
-                }`}
-              >
-                Split curtain
-              </button>
-              <button
-                type="button"
-                onClick={() => setCompareMode("side-by-side")}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
-                  compareMode === "side-by-side"
-                    ? "bg-[#1d4ed8] text-white"
-                    : "text-[#4b5262] hover:text-[#181a1f]"
-                }`}
-              >
-                Side by side
-              </button>
-            </div>
-          </div>
-
-          <div
-            onPointerMove={handleReadingPointerMove}
-            className={`grid gap-4 ${glossesVisible ? "lg:grid-cols-[1fr_250px]" : ""}`}
-          >
-            {/* Primary Reading Surface (never slices margin definitions) */}
-            <div className="min-w-0 space-y-4">
-              {compareMode === "curtain" ? (
-                (() => {
-                  const safeIdx = Math.min(focusedParaIdx, Math.max(0, clauseBreakdowns.length - 1));
-                  const focused = clauseBreakdowns[safeIdx];
-                  const rest = clauseBreakdowns
-                    .map((item, idx) => ({ item, idx }))
-                    .filter(({ idx }) => idx !== safeIdx);
-
-                  return (
-                    <>
-                      {focused && (
-                        <div
-                          ref={curtainRef}
-                          className="relative overflow-hidden rounded-xl border border-[#d6d0c4] bg-white shadow-xs"
-                          style={{ minHeight: "280px" }}
-                        >
-                          {/* Base layer: Adapted focused paragraph */}
-                          <div className="rf-adapted-prose p-5 sm:p-7">
-                            <div className="mb-2 flex items-center justify-end text-[11px] font-medium text-[#4b5262]">
-                              <span>Adapted layout · P{safeIdx + 1}</span>
-                            </div>
-                            <article className="rf-adapted-measure space-y-2">
-                              {clauseSplitEnabled ? (
-                                <div className="space-y-1.5">
-                                  {focused.clauses.map((node) => (
-                                    <p
-                                      key={node.id}
-                                      className="rf-serif m-0 rounded-md px-2 py-0.5 transition-colors"
-                                      style={{
-                                        marginLeft: `${node.depth * phenotype.clauseIndentPx}px`,
-                                        borderLeft:
-                                          node.depth > 0 ? `2px solid ${palette.accentHex}33` : "none",
-                                        paddingLeft: node.depth > 0 ? "12px" : "0px",
-                                      }}
-                                    >
-                                      {node.text}
-                                    </p>
-                                  ))}
-                                </div>
-                              ) : (
-                                <p className="rf-serif m-0">{focused.paragraph.text}</p>
-                              )}
-                              {focused.paragraph.citations.length > 0 && (
-                                <div className="flex flex-wrap gap-2 pt-1">
-                                  {focused.paragraph.citations.map((cite) => (
-                                    <span
-                                      key={cite}
-                                      className="inline-flex items-center rounded-md border px-2.5 text-xs font-medium"
-                                      style={{
-                                        minHeight: "var(--rf-target-min)",
-                                        borderColor: palette.borderHex,
-                                        color: palette.mutedHex,
-                                      }}
-                                    >
-                                      {cite}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            </article>
-                          </div>
-
-                          {/* Overlay layer: Original dense focused paragraph */}
-                          <div
-                            className="rf-original-prose pointer-events-none absolute inset-0 overflow-hidden p-5 sm:p-7"
-                            style={{ clipPath: `inset(0 ${100 - curtainPct}% 0 0)` }}
-                            aria-hidden="true"
-                          >
-                            <div className="mb-2 text-[11px] font-medium text-[#5c5850]">
-                              Original dense text · P{safeIdx + 1}
-                            </div>
-                            <p className="rf-serif m-0 max-w-none">{focused.paragraph.text}</p>
-                          </div>
-
-                          {/* Interactive split handle — centered cleanly inside focused paragraph */}
-                          <button
-                            type="button"
-                            aria-label="Drag to compare original and adapted text"
-                            aria-valuemin={8}
-                            aria-valuemax={92}
-                            aria-valuenow={curtainPct}
-                            role="slider"
-                            onPointerDown={(e) => {
-                              draggingRef.current = true;
-                              (e.target as HTMLElement).setPointerCapture(e.pointerId);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "ArrowLeft") setCurtainPct((v) => Math.max(8, v - 4));
-                              if (e.key === "ArrowRight") setCurtainPct((v) => Math.min(92, v + 4));
-                            }}
-                            className="absolute bottom-0 top-0 z-10 w-6 -translate-x-1/2 cursor-ew-resize focus:outline-none"
-                            style={{ left: `${curtainPct}%` }}
-                          >
-                            <span className="absolute bottom-0 left-1/2 top-0 w-0.5 -translate-x-1/2 bg-[#1d4ed8]" />
-                            <span className="absolute left-1/2 top-1/2 flex h-9 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md border border-[#1d4ed8] bg-white text-xs font-semibold text-[#1d4ed8] shadow-sm">
-                              ⋮
-                            </span>
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Remaining paragraphs rendered cleanly in full adapted layout */}
-                      {rest.length > 0 && (
-                        <div className="rf-adapted-prose space-y-4 rounded-xl border border-[#dfdbd2] p-5 sm:p-7">
-                          <div className="text-[11px] font-medium" style={{ color: palette.mutedHex }}>
-                            Remaining paragraphs (click any paragraph to compare in the curtain above)
-                          </div>
-                          {rest.map(({ item: { paragraph, clauses }, idx }) => (
-                            <article
-                              key={paragraph.id}
-                              onClick={() => setFocusedParaIdx(idx)}
-                              className="rf-adapted-measure cursor-pointer space-y-1.5 rounded-lg border border-transparent p-2 -m-2 transition hover:border-[#1d4ed8]/35"
-                              title={`Focus paragraph ${idx + 1} in split curtain`}
-                            >
-                              {clauseSplitEnabled ? (
-                                <div className="space-y-1.5">
-                                  {clauses.map((node) => (
-                                    <p
-                                      key={node.id}
-                                      className="rf-serif m-0 rounded-md px-2 py-0.5"
-                                      style={{
-                                        marginLeft: `${node.depth * phenotype.clauseIndentPx}px`,
-                                        borderLeft:
-                                          node.depth > 0 ? `2px solid ${palette.accentHex}33` : "none",
-                                        paddingLeft: node.depth > 0 ? "12px" : "0px",
-                                      }}
-                                    >
-                                      {node.text}
-                                    </p>
-                                  ))}
-                                </div>
-                              ) : (
-                                <p className="rf-serif m-0">{paragraph.text}</p>
-                              )}
-                              {paragraph.citations.length > 0 && (
-                                <div className="flex flex-wrap gap-2 pt-1">
-                                  {paragraph.citations.map((cite) => (
-                                    <span
-                                      key={cite}
-                                      className="inline-flex items-center rounded-md border px-2.5 text-xs font-medium"
-                                      style={{
-                                        minHeight: "var(--rf-target-min)",
-                                        borderColor: palette.borderHex,
-                                        color: palette.mutedHex,
-                                      }}
-                                    >
-                                      {cite}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            </article>
-                          ))}
-                        </div>
-                      )}
-                    </>
-                  );
-                })()
-              ) : (
-                /* Side-by-side aligned paired rows (zero mid-word clipping) */
-                <div className="space-y-3">
-                  {clauseBreakdowns.map(({ paragraph, clauses }, idx) => (
-                    <div
-                      key={paragraph.id}
-                      className="grid overflow-hidden rounded-xl border border-[#d6d0c4] bg-white md:grid-cols-2"
-                    >
-                      <div className="rf-original-prose border-b border-[#d6d0c4] p-4 sm:p-5 md:border-b-0 md:border-r">
-                        <div className="mb-1.5 text-[11px] font-medium text-[#5c5850]">
-                          Original dense text · P{idx + 1}
-                        </div>
-                        <p className="rf-serif m-0">{paragraph.text}</p>
-                      </div>
-                      <div className="rf-adapted-prose p-4 sm:p-5">
-                        <div className="mb-1.5 text-[11px] font-medium" style={{ color: palette.mutedHex }}>
-                          Adapted layout · P{idx + 1}
-                        </div>
-                        {clauseSplitEnabled ? (
-                          <div className="space-y-1.5">
-                            {clauses.map((node) => (
-                              <p
-                                key={node.id}
-                                className="rf-serif m-0 rounded-md py-0.5"
-                                style={{
-                                  marginLeft: `${Math.min(node.depth * phenotype.clauseIndentPx, 40)}px`,
-                                  borderLeft:
-                                    node.depth > 0 ? `2px solid ${palette.accentHex}33` : "none",
-                                  paddingLeft: node.depth > 0 ? "10px" : "0px",
-                                }}
-                              >
-                                {node.text}
-                              </p>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="rf-serif m-0">{paragraph.text}</p>
-                        )}
-                        {paragraph.citations.length > 0 && (
-                          <div className="flex flex-wrap gap-2 pt-2">
-                            {paragraph.citations.map((cite) => (
-                              <span
-                                key={cite}
-                                className="inline-flex items-center rounded-md border px-2.5 text-xs font-medium"
-                                style={{
-                                  minHeight: "var(--rf-target-min)",
-                                  borderColor: palette.borderHex,
-                                  color: palette.mutedHex,
-                                }}
-                              >
-                                {cite}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Dedicated unclipped Margin Definitions column */}
-            {glossesVisible && (
-              <aside
-                className="h-fit space-y-3 rounded-xl border p-4 sm:p-5"
-                style={{
-                  backgroundColor: palette.surfaceHex,
-                  borderColor: palette.borderHex,
-                }}
-              >
-                <h3
-                  className="text-xs font-semibold tracking-normal"
-                  style={{ color: palette.mutedHex }}
-                >
-                  Margin definitions
-                </h3>
-                {activeDoc.jargonTerms.map((g) => (
-                  <div key={g.term} className="space-y-1 border-t pt-2.5 text-xs leading-relaxed first:border-t-0 first:pt-0" style={{ borderColor: palette.borderHex }}>
-                    <a
-                      href={g.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center font-semibold underline underline-offset-2"
-                      style={{
-                        minHeight: "var(--rf-target-min)",
-                        color: palette.accentHex,
-                      }}
-                    >
-                      {g.term}
-                    </a>
-                    <p className="m-0" style={{ color: palette.mutedHex }}>
-                      {g.definition}
-                    </p>
-                  </div>
-                ))}
-              </aside>
-            )}
-          </div>
-        </section>
+        <ReadingSurface
+          docId={activeDoc.id}
+          clauseBreakdowns={clauseBreakdowns}
+          jargonTerms={activeDoc.jargonTerms}
+          clauseSplitEnabled={clauseSplitEnabled}
+          glossesVisible={glossesVisible}
+          clauseIndentPx={phenotype.clauseIndentPx}
+          palette={palette}
+          onPointerReversal={handlePointerReversal}
+        />
 
         {/* Hands-On Interactive Control Bar */}
         <section className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
@@ -1054,47 +752,11 @@ export default function App() {
             />
 
             {/* 3x3 Preview Strip (2 columns on narrow phones, 3 on sm+) */}
-            <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3">
-              {galleryGrid.map((tile) => {
-                const isSelected = activeTileId === tile.id;
-                const swatchSize = Math.max(11, Math.min(18, Math.round(tile.phenotype.fontSizePx * 0.78)));
-                const swatchPal = resolveClampedPalette(tile.phenotype.polarity, tile.phenotype.contrastBoost);
-                return (
-                  <button
-                    key={tile.id}
-                    type="button"
-                    onClick={() => selectGalleryTile(tile)}
-                    className={`rounded-lg border px-2.5 py-2 text-left transition ${
-                      isSelected
-                        ? "border-[#1d4ed8] bg-white ring-1 ring-[#1d4ed8]/25"
-                        : tile.isTopPick
-                        ? "border-[#15803d]/50 bg-[#15803d]/5 hover:border-[#1d4ed8]"
-                        : "border-[#e3dfd6] bg-[#f9f7f2] hover:border-[#1d4ed8] hover:bg-white"
-                    }`}
-                  >
-                    <div className="flex items-baseline justify-between gap-1">
-                      <span
-                        className="rf-serif font-semibold leading-none"
-                        style={{
-                          fontSize: `${swatchSize}px`,
-                          letterSpacing: `${tile.phenotype.letterSpacingEm}em`,
-                          color: swatchPal.textHex,
-                        }}
-                      >
-                        Aa
-                      </span>
-                      {tile.isTopPick && (
-                        <span className="text-[10px] font-semibold text-[#15803d]">Top pick</span>
-                      )}
-                    </div>
-                    <div className="mt-1 text-xs font-medium text-[#181a1f]">{tile.label}</div>
-                    <div className="text-[11px] text-[#4b5262] rf-tabular">
-                      {tile.phenotype.fontSizePx}px · {tile.bodyLc} Lc
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            <GalleryGrid
+              galleryGrid={galleryGrid}
+              activeTileId={activeTileId}
+              onSelectTile={selectGalleryTile}
+            />
           </div>
 
           <div className="space-y-4 rounded-xl border border-[#dfdbd2] bg-white p-5">
@@ -1202,95 +864,26 @@ export default function App() {
         </section>
 
         {/* Measured Readability Summary Row (clean, quiet, tabular) */}
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl border border-[#dfdbd2] bg-white p-4">
-            <div className="text-xs text-[#4b5262]">Contrast gain</div>
-            <div className="mt-1 text-lg font-semibold text-[#181a1f] rf-tabular">
-              {rawBodyLc} → {palette.bodyLc}
-            </div>
-          </div>
-          <div className="rounded-xl border border-[#dfdbd2] bg-white p-4">
-            <div className="text-xs text-[#4b5262]">Min tap height</div>
-            <div className="mt-1 text-lg font-semibold text-[#181a1f] rf-tabular">
-              18px → {adaptedTargetPx}px
-            </div>
-          </div>
-          <div className="rounded-xl border border-[#dfdbd2] bg-white p-4">
-            <div className="text-xs text-[#4b5262]">Words per block</div>
-            <div className="mt-1 text-lg font-semibold text-[#181a1f] rf-tabular">
-              {avgRawSentenceWords} → {avgAdaptedClauseWords}
-            </div>
-          </div>
-          <div className="rounded-xl border border-[#dfdbd2] bg-white p-4">
-            <div className="text-xs text-[#4b5262]">Sent to peers</div>
-            <div className="mt-1 text-lg font-semibold text-[#15803d] rf-tabular">
-              {boundaryAudit.biometricBytesLeaked} bytes
-            </div>
-          </div>
-        </section>
+        <ReadabilitySummary
+          rawBodyLc={RAW_BODY_LC}
+          adaptedBodyLc={palette.bodyLc}
+          avgRawSentenceWords={avgRawSentenceWords}
+          avgAdaptedClauseWords={avgAdaptedClauseWords}
+          manualMinTarget={manualMinTarget}
+          slyDataStore={slyDataStore}
+        />
 
         {/* Collapsible Technical Proof Drawer (Academic & Spec Details Tucked Here) */}
-        <details className="rounded-xl border border-[#dfdbd2] bg-white p-5">
-          <summary className="cursor-pointer text-sm font-semibold text-[#181a1f]">
-            Technical proof (MVP Profile 0.3, privacy boundary &amp; research citations)
-          </summary>
-          <div className="mt-4 space-y-4 text-xs text-[#4b5262]">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] p-3">
-                <div className="font-semibold text-[#181a1f]">
-                  Local sly_data (never leaves tab — {boundaryAudit.rawSlyDataBytes} B)
-                </div>
-                <pre className="mt-2 overflow-x-auto text-[11px] text-[#181a1f]">
-                  {JSON.stringify({ ...slyData, frictionScore }, null, 2)}
-                </pre>
-              </div>
-              <div className="rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] p-3">
-                <div className="font-semibold text-[#181a1f]">
-                  Outbound peer goal ({boundaryAudit.outboundBytes} B · {boundaryAudit.biometricBytesLeaked} B leaked · key-level deny-by-default audit)
-                </div>
-                <pre className="mt-2 overflow-x-auto text-[11px] text-[#181a1f]">
-                  {JSON.stringify(anonymizedGoal, null, 2)}
-                </pre>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-[#e5e0d5] bg-[#f9f7f2] p-3 rf-tabular">
-              <div className="font-semibold text-[#181a1f]">SHA-256 Verbatim Text Lock &amp; Fitts Metrics</div>
-              <p className="mt-1">
-                Active document digest:{" "}
-                <code className="break-all text-[#181a1f]" style={{ overflowWrap: "anywhere" }}>
-                  {primaryHash}
-                </code>
-              </p>
-              <p className="mt-1">
-                APCA Lc (body / muted): {palette.bodyLc} / {palette.mutedLc} · Fitts ID (240px distance): {rawFittsId} bits → {adaptedFittsId} bits
-              </p>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={runConsentSelfTest}
-                  className="rounded border border-[#cfc9bc] bg-white px-2.5 py-1 text-xs font-medium text-[#181a1f]"
-                >
-                  Run fail-closed #284 consent check
-                </button>
-                {consentSelfTest && <span className="text-[#15803d]">{consentSelfTest}</span>}
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <div className="font-semibold text-[#181a1f]">Research provenance</div>
-              <p>
-                1. Arapakis &amp; Leiva (ACM SIGIR 2016/2020) — pointer-kinematics friction field, paired with WCAG 3.0 APCA luminance contrast and Fitts&apos;s Law target sizing.
-              </p>
-              <p>
-                2. Koyama, Sato &amp; Goto (ACM SIGGRAPH 2020/2017) — Sequential Gallery preferential Bayesian optimization (8D layout phenotype projected onto 1D Comfort Dial + 3×3 strip).
-              </p>
-              <p>
-                3. Open Agentic Web MVP Profile 0.3 — 3 independent Cloudflare Pages origins: <code>reflow-host</code>, <code>{ERGONOMICS_ORIGIN}</code>, and <code>{LEXICON_ORIGIN}</code>.
-              </p>
-            </div>
-          </div>
-        </details>
+        <TechnicalProofDrawer
+          slyDataStore={slyDataStore}
+          manualMinTarget={manualMinTarget}
+          primaryHash={primaryHash}
+          bodyLc={palette.bodyLc}
+          mutedLc={palette.mutedLc}
+          rawFittsId={RAW_FITTS_ID}
+          ergonomicsOrigin={ERGONOMICS_ORIGIN}
+          lexiconOrigin={LEXICON_ORIGIN}
+        />
 
         {/* Collapsible AI Model Settings & Agent Console (Stage-1 Conformance Marked) */}
         <details className="rounded-xl border border-[#dfdbd2] bg-white p-5">

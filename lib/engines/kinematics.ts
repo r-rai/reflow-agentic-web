@@ -61,9 +61,11 @@ export function sanitizeKinematicsForPeer(
   };
 }
 
+const TEXT_ENCODER = new TextEncoder();
+
 function byteLen(val: unknown): number {
   const str = typeof val === "string" ? val : JSON.stringify(val);
-  return new TextEncoder().encode(str).length;
+  return TEXT_ENCODER.encode(str).length;
 }
 
 /**

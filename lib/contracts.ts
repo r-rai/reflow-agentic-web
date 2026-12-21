@@ -104,6 +104,7 @@ export interface GalleryCandidate {
   predictedPreference: number;
   isTopPick?: boolean;
   bodyLc: number;
+  textHex?: string;
   minTargetPx: number;
 }
 

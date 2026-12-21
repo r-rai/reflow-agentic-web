@@ -187,6 +187,7 @@ export function generateGalleryGrid(state: GalleryState): GalleryCandidate[] {
       predictedPreference: Math.round(scoreCandidate(state, vec) * 1000) / 1000,
       isTopPick: false,
       bodyLc: palette.bodyLc,
+      textHex: palette.textHex,
       minTargetPx: Math.max(44, Math.round(28 + phenotype.targetPadPx)),
     };
   });
